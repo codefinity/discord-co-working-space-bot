@@ -34,17 +34,26 @@ class PomodoroPhase:
 
 @dataclass(frozen=True)
 class PomodoroPlan:
-    """A member's pomodoro timer: their settings, and the work periods and breaks they give."""
+    """A member's pomodoro timer: their settings, and the work periods and breaks they give.
+
+    A long sprint has a single work period, of all the committed work, and no breaks.
+    """
 
     channel_id: int
     """The voice channel it belongs to, where the bot tells the member when each work period and break ends."""
     started_at: datetime
     committed_minutes: int
-    work_minutes: int
-    break_minutes: int
+    work_minutes: int | None
+    """None for a long sprint."""
+    break_minutes: int | None
+    """None for a long sprint."""
     phases: tuple[PomodoroPhase, ...]
     most_minutes_to_add: int
     """How much work the member can still add, so their timer holds at most 12 hours."""
+
+    @property
+    def is_sprint(self) -> bool:
+        return self.work_minutes is None or self.break_minutes is None
 
     @property
     def work_periods(self) -> int:
@@ -81,7 +90,7 @@ class PomodoroPlan:
 class ShouldOfferCoworkingUseCase(ABC):
     @abstractmethod
     async def execute(self, request: ShouldOfferCoworkingRequest) -> bool:
-        """Whether to offer Start Co-Working to a member who just joined a voice channel.
+        """Whether to post a co-working message for a member who just joined a voice channel.
 
         Yes for a person who joins a channel the bot created and that is still
         open. Not for bots, and not for the host while the channel is waiting

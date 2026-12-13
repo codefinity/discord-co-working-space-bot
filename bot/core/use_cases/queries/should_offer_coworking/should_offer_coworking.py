@@ -1,4 +1,4 @@
-"""Feature 10: whether to offer Start Co-Working to a member who joined a voice channel."""
+"""Feature 10: whether to post a co-working message for a member who joined a voice channel."""
 
 from bot.core.ports.driven.channel_repository import ChannelRepository
 from bot.core.ports.driven.pomodoro_timers import PomodoroTimers

@@ -272,7 +272,7 @@ def test_a_new_channel_waits_for_its_host_to_name_it(platform, repository, unnam
 
 def test_the_channel_waits_for_a_name_before_the_host_arrives_in_it(platform, repository, unnamed_channels):
     # Discord can report the host's arrival before the move returns, and the
-    # bot must not offer them Start Co-Working then (ShouldOfferCoworking).
+    # bot must not post them a co-working message then (ShouldOfferCoworking).
     waiting_when_moved = []
     move = platform.move_member
 

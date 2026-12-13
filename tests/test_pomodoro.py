@@ -1,4 +1,4 @@
-"""Feature 10: each member's own pomodoro timer, one at a time, the work added to it, and whom the bot offers it to."""
+"""Feature 10: each member's own pomodoro timer or long sprint, one at a time, the work added to it, and whom the bot offers it to."""
 
 import asyncio
 from dataclasses import replace
@@ -41,6 +41,8 @@ from tests.fakes import (
 )
 
 START = datetime(2026, 12, 13, 14, 0, tzinfo=UTC)
+# A long sprint has no work duration and no break duration.
+SPRINT = {"work": None, "rest": None}
 
 
 def at(minutes: float) -> datetime:
@@ -155,6 +157,50 @@ def test_finds_no_phase_once_the_work_is_done():
 )
 def test_counts_the_work_done_but_not_the_breaks(minutes, done):
     assert plan().work_done(at(minutes)) == timedelta(minutes=done)
+
+
+# --- Long sprints ---------------------------------------------------------------
+
+
+def test_a_long_sprint_is_one_work_period_without_breaks():
+    sprint = plan(committed=180, **SPRINT)
+
+    assert summary(sprint) == [("work", 1, 0, 180)]
+    assert (sprint.is_sprint, sprint.work_periods, sprint.ends_at) == (True, 1, at(180))
+    assert sprint.work_done(at(90)) == timedelta(minutes=90)
+    assert not plan().is_sprint
+
+
+@pytest.mark.parametrize("committed", [1, 12 * 60])
+def test_accepts_a_sprint_of_1_minute_to_12_hours(committed):
+    assert plan(committed, **SPRINT).ends_at == at(committed)
+
+
+@pytest.mark.parametrize(
+    ("committed", "work", "rest"),
+    [(0, None, None), (12 * 60 + 1, None, None), (120, None, 5), (120, 25, None)],
+)
+def test_refuses_a_sprint_outside_the_limits_or_half_a_sprint(committed, work, rest):
+    with pytest.raises(InvalidPomodoro):
+        plan(committed, work, rest)
+
+
+def test_adding_work_to_a_sprint_makes_it_longer(pomodoro_timers):
+    start(pomodoro_timers, **SPRINT)
+
+    add(pomodoro_timers, 90, now=100)
+
+    assert summary(get(pomodoro_timers)) == [("work", 1, 0, 210)]
+
+
+@pytest.mark.parametrize(("first", "second"), [({}, SPRINT), (SPRINT, {})], ids=["sprint", "pomodoro"])
+def test_refuses_any_second_timer_while_the_first_runs(pomodoro_timers, first, second):
+    start(pomodoro_timers, **first)
+
+    with pytest.raises(PomodoroAlreadyRunning):
+        start(pomodoro_timers, minutes=60, **second)
+
+    assert get(pomodoro_timers).is_sprint == (first == SPRINT)
 
 
 def test_runs_until_the_work_is_done():
@@ -376,7 +422,7 @@ def test_refuses_to_add_work_to_a_finished_timer(pomodoro_timers):
     assert get(pomodoro_timers).committed_minutes == 120
 
 
-# --- Whom the bot offers Start Co-Working to ----------------------------------
+# --- Whom the bot posts a co-working message for ------------------------------
 
 
 @pytest.fixture

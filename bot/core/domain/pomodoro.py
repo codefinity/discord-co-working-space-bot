@@ -3,7 +3,8 @@
 A member commits to an amount of work, split into work periods of the length
 they choose, with a break of the length they choose between two work periods.
 The last work period is shorter when the work does not divide evenly, and no
-break follows it.
+break follows it. A long sprint (the user's request) is a timer without
+pomodoros: all the committed work is one work period, with no breaks.
 
 A member has one timer at a time (the user's choice). They can add work to it
 while it runs, delete it, and start a new one once it has finished or been
@@ -51,15 +52,24 @@ class PomodoroTimer:
     started_at: datetime
     committed_minutes: int
     """How long the member commits to work in all, breaks not included."""
-    work_minutes: int
-    """How long each work period lasts."""
-    break_minutes: int
-    """How long each break between two work periods lasts."""
+    work_minutes: int | None
+    """How long each work period lasts, or None for a long sprint."""
+    break_minutes: int | None
+    """How long each break between two work periods lasts, or None for a long sprint."""
+
+    @property
+    def is_sprint(self) -> bool:
+        """Whether it is a long sprint: one work period of all the committed work, with no breaks."""
+        return self.work_minutes is None or self.break_minutes is None
 
     def phases(self) -> list[Phase]:
+        committed = timedelta(minutes=self.committed_minutes)
+        if self.work_minutes is None or self.break_minutes is None:
+            # A long sprint: one work period, which grows when work is added.
+            return pomodoro_phases(self.started_at, committed=committed, work=committed, rest=timedelta(0))
         return pomodoro_phases(
             self.started_at,
-            committed=timedelta(minutes=self.committed_minutes),
+            committed=committed,
             work=timedelta(minutes=self.work_minutes),
             rest=timedelta(minutes=self.break_minutes),
         )
@@ -91,12 +101,21 @@ class PomodoroTimer:
         return replace(self, committed_minutes=self.committed_minutes + minutes)
 
 
-def clean_pomodoro(committed_minutes: int, work_minutes: int, break_minutes: int) -> None:
-    """Raise InvalidPomodoro unless each setting is within its limits."""
-    if not (
-        COMMITTED_MINUTES_MIN <= committed_minutes <= COMMITTED_MINUTES_MAX
-        and WORK_MINUTES_MIN <= work_minutes <= WORK_MINUTES_MAX
-        and BREAK_MINUTES_MIN <= break_minutes <= BREAK_MINUTES_MAX
+def clean_pomodoro(committed_minutes: int, work_minutes: int | None, break_minutes: int | None) -> None:
+    """Raise InvalidPomodoro unless each setting is within its limits.
+
+    A long sprint has neither a work duration nor a break duration (both
+    None), and the same limits on the committed work.
+    """
+    if not COMMITTED_MINUTES_MIN <= committed_minutes <= COMMITTED_MINUTES_MAX:
+        raise InvalidPomodoro
+    if work_minutes is None and break_minutes is None:
+        return
+    if (
+        work_minutes is None
+        or break_minutes is None
+        or not WORK_MINUTES_MIN <= work_minutes <= WORK_MINUTES_MAX
+        or not BREAK_MINUTES_MIN <= break_minutes <= BREAK_MINUTES_MAX
     ):
         raise InvalidPomodoro
 

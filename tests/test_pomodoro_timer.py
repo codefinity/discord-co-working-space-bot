@@ -1,4 +1,4 @@
-"""Feature 10 in Discord: the Start Co-Working message, its popups, and each member's own timer."""
+"""Feature 10 in Discord: the co-working message, its popups, and each member's own timer."""
 
 import asyncio
 import re
@@ -14,10 +14,12 @@ from bot.adapters.driving.discord.ui import coworking
 from bot.adapters.driving.discord.ui.coworking import (
     ALREADY_RUNNING,
     AddTimeModal,
+    LongSprintButton,
+    PomodoroButton,
     PomodoroModal,
     PomodoroTimerView,
     ShowTimerButton,
-    StartCoworkingButton,
+    SprintModal,
     DELETED_WHILE_AWAY,
     DELETED_WITH_CHANNEL,
     coworking_offer_embed,
@@ -45,11 +47,16 @@ START = datetime(2026, 12, 13, 14, 0, tzinfo=UTC)
 MEMBER_ID = 200
 OTHER_MEMBER_ID = 201
 CHANNEL_ID = 600
-READY = [("Start Co-Working", "tempvoice:pomodoro:start:200", False)]
+READY = [
+    ("Pomodoro", "tempvoice:pomodoro:start:200", False),
+    ("Long Sprint", "tempvoice:pomodoro:sprint:200", False),
+]
 RUNNING = [
-    ("Start Co-Working", "tempvoice:pomodoro:start:200", True),
+    ("Pomodoro", "tempvoice:pomodoro:start:200", True),
+    ("Long Sprint", "tempvoice:pomodoro:sprint:200", True),
     ("Show my timer", "tempvoice:pomodoro:show:200", False),
 ]
+SPRINT = {"work": None, "rest": None}
 GREEN, BLUE, PURPLE, EMPTY = "🟩", "🟦", "🟪", "⬛"
 
 
@@ -99,19 +106,21 @@ def buttons(view: discord.ui.View) -> list[tuple[str, str, bool]]:
 def test_the_message_mentions_the_member_and_has_their_start_button():
     view = build(lambda: offer_view(MEMBER_ID, running=False))
 
-    assert coworking_offer_embed().description.startswith("Click **Start Co-Working**")
+    assert coworking_offer_embed().description.startswith("Click **Pomodoro**")
+    assert "**Long Sprint**" in coworking_offer_embed().description
     assert buttons(view) == READY
     assert view.children[0].item.style is discord.ButtonStyle.success
+    assert view.children[1].item.style is discord.ButtonStyle.success
 
 
 def test_while_their_timer_runs_start_is_disabled_and_show_my_timer_appears():
     view = build(lambda: offer_view(MEMBER_ID, running=True))
 
     assert buttons(view) == RUNNING
-    assert view.children[1].item.style is discord.ButtonStyle.secondary
+    assert view.children[2].item.style is discord.ButtonStyle.secondary
 
 
-@pytest.mark.parametrize("button_class", [StartCoworkingButton, ShowTimerButton])
+@pytest.mark.parametrize("button_class", [PomodoroButton, LongSprintButton, ShowTimerButton])
 def test_each_button_knows_whose_it_is(button_class):
     item = button_class(MEMBER_ID)
     match = re.fullmatch(button_class.__discord_ui_compiled_template__, item.custom_id)
@@ -123,8 +132,16 @@ def test_each_button_knows_whose_it_is(button_class):
 
 @pytest.mark.parametrize("custom_id", ["tempvoice:pomodoro:refresh", "tempvoice:pomodoro:add", "tempvoice:pomodoro"])
 def test_the_buttons_templates_catch_no_other_button(custom_id):
-    for button_class in (StartCoworkingButton, ShowTimerButton):
+    for button_class in (PomodoroButton, LongSprintButton, ShowTimerButton):
         assert not re.fullmatch(button_class.__discord_ui_compiled_template__, custom_id)
+
+
+def test_each_button_template_catches_only_its_own_button():
+    classes = (PomodoroButton, LongSprintButton, ShowTimerButton)
+    for button_class in classes:
+        for other in classes:
+            caught = re.fullmatch(button_class.__discord_ui_compiled_template__, other(MEMBER_ID).custom_id)
+            assert bool(caught) == (button_class is other)
 
 
 def test_the_popup_asks_for_the_committed_time_the_work_and_the_break():
@@ -148,6 +165,16 @@ def test_the_popup_offers_round_choices_and_starts_with_2_hours_of_25_and_5_minu
     assert values(popup.rest) == [5, 10, 15, 20, 25, 30]
     assert (chosen(popup.committed), chosen(popup.work), chosen(popup.rest)) == (["2 h"], ["25 min"], ["5 min"])
     assert all(len(select.options) <= 25 for select in (popup.committed, popup.work, popup.rest))
+
+
+def test_the_sprint_popup_asks_only_for_its_length_and_starts_with_2_hours():
+    popup = build(SprintModal)
+
+    labels = [item.text for item in popup.children if isinstance(item, discord.ui.Label)]
+    assert labels == ["Sprint length"]
+    assert [int(option.value) for option in popup.committed.options] == list(range(30, 721, 30))
+    assert [option.label for option in popup.committed.options if option.default] == ["2 h"]
+    assert len(popup.committed.options) <= 25
 
 
 @pytest.mark.parametrize(("minutes", "label"), [(5, "5 min"), (60, "1 h"), (90, "1 h 30 min"), (720, "12 h")])
@@ -197,6 +224,34 @@ def test_the_last_work_period_says_what_is_next_is_the_end():
     assert pomodoro_embed(plan(), at(130)).description.endswith("Next: you're done!")
 
 
+def test_a_sprint_shows_one_bar_to_its_end_and_no_breaks():
+    embed = pomodoro_embed(plan(**SPRINT), at(60))
+    # No Total progress bar: it would only mirror the time left.
+    [time_left, session] = embed.fields
+
+    assert embed.title == "🏃 Long sprint"
+    assert embed.description == f"Until {tag(at(120), 't')} ({tag(at(120), 'R')})\nNext: you're done!"
+    assert (time_left.name, time_left.value) == ("Time left", f"{'🟨' * 5}{EMPTY * 5}  **1 h 0 min**")  # yellow from half
+    assert embed.colour == discord.Colour.gold()
+    assert session.value == (
+        "2 h of work in one long sprint, without breaks. "
+        f"You'll be done at {tag(at(120), 't')} ({tag(at(120), 'R')}).\n"
+        "I'll ping you in this channel when it ends. "
+        "If you're out of the voice channel for 5 min, I'll delete the timer."
+    )
+
+
+def test_a_finished_sprint_says_the_work_is_done():
+    assert pomodoro_embed(plan(**SPRINT), at(120)).title == "🎉 Done!"
+
+
+def test_the_bot_tells_the_member_only_when_their_sprint_ends():
+    sprint = plan(**SPRINT)
+
+    assert [phase.ends_at for phase in sprint.phases] == [at(120)]
+    assert phase_change("<@200>", sprint, at(120)) == "<@200>, 🎉 you've done your 2 h of work. Well done!"
+
+
 def test_the_timer_says_when_the_work_is_done():
     embed = pomodoro_embed(plan(), at(140))
 
@@ -233,7 +288,7 @@ def test_a_deleted_timer_says_why_and_how_to_start_again(why, reason):
     embed = deleted_embed() if why is None else deleted_embed(why)
 
     assert embed.title == "\N{WASTEBASKET} Timer deleted"
-    assert embed.description == f"{reason} Click **Start Co-Working** to start a new one."
+    assert embed.description == f"{reason} Click **Pomodoro** or **Long Sprint** to start a new one."
 
 
 @pytest.mark.parametrize(
@@ -366,7 +421,7 @@ class Followup:
 
 
 class OfferMessage:
-    """The member's Start Co-Working message. Records the buttons the bot gives it."""
+    """The member's co-working message. Records the buttons the bot gives it."""
 
     def __init__(self, *, gone: bool = False) -> None:
         self.id = 900
@@ -417,7 +472,7 @@ class Client:
 
 
 def clicker(timers: FakePomodoroTimers, *, user_id: int = MEMBER_ID, in_channel: bool = True) -> SimpleNamespace:
-    """A click by the member (or another), in the voice channel's text chat: on their Start Co-Working message, or their timer."""
+    """A click by the member (or another), in the voice channel's text chat: on their co-working message, or their timer."""
     response = Response()
     return SimpleNamespace(
         user=SimpleNamespace(id=user_id),
@@ -460,7 +515,8 @@ def button(view_class, label):
     return act
 
 
-START_BUTTON = press(lambda: StartCoworkingButton(MEMBER_ID))
+START_BUTTON = press(lambda: PomodoroButton(MEMBER_ID))
+SPRINT_BUTTON = press(lambda: LongSprintButton(MEMBER_ID))
 SHOW_BUTTON = press(lambda: ShowTimerButton(MEMBER_ID))
 
 
@@ -487,7 +543,7 @@ def test_start_opens_the_popup_for_a_member_without_a_timer(clock, timers):
     assert (kind, type(popup)) == ("popup", PomodoroModal)
 
 
-@pytest.mark.parametrize("act", [START_BUTTON, SHOW_BUTTON])
+@pytest.mark.parametrize("act", [START_BUTTON, SPRINT_BUTTON, SHOW_BUTTON])
 def test_only_the_member_the_message_mentions_can_use_its_buttons(clock, timers, act):
     timers.timers[MEMBER_ID] = timer()
     interaction = clicker(timers, user_id=OTHER_MEMBER_ID)
@@ -517,7 +573,7 @@ def test_the_popup_starts_the_timer_shows_it_only_to_the_member_and_disables_sta
         break_minutes=10,
     )
     assert [pomodoro.committed_minutes for pomodoro in interaction.client.redrawn] == [90]
-    # Their message: Start Co-Working disabled, Show my timer added, until the timer ends.
+    # Their message: Pomodoro and Long Sprint disabled, Show my timer added, until the timer ends.
     assert [buttons(view) for view in interaction.message.views] == [RUNNING]
     assert interaction.client.tracked == [(MEMBER_ID, interaction.message)]
     # The bot tells them in the channel when each work period and break ends.
@@ -557,6 +613,51 @@ def test_start_opens_the_popup_again_once_the_timer_has_finished(clock, timers):
     [(kind, popup)], _ = click(timers, START_BUTTON)
 
     assert (kind, type(popup)) == ("popup", PomodoroModal)
+
+
+def test_long_sprint_opens_its_popup_for_a_member_without_a_timer(clock, timers):
+    [(kind, popup)], _ = click(timers, SPRINT_BUTTON)
+
+    assert (kind, type(popup)) == ("popup", SprintModal)
+
+
+def test_the_sprint_popup_starts_a_sprint_shows_it_only_to_the_member_and_disables_start(clock, timers):
+    interaction = clicker(timers)
+
+    run(interaction, submit(SprintModal, committed=180))
+
+    [(kind, content, message)] = interaction.response.calls
+    assert (kind, content, message["ephemeral"]) == ("message", None, True)
+    assert message["embed"].title == "🏃 Long sprint"
+    assert isinstance(message["view"], PomodoroTimerView)  # Refresh, Add time and Delete timer, as for a pomodoro
+    assert timers.timers[MEMBER_ID] == timer(180, **SPRINT)
+    assert [buttons(view) for view in interaction.message.views] == [RUNNING]
+    assert interaction.client.tracked == [(MEMBER_ID, interaction.message)]
+    assert interaction.client.followed == [MEMBER_ID]  # the bot pings them when it ends
+
+
+def test_the_sprint_popup_refuses_a_member_who_is_not_in_the_voice_channel(clock, timers):
+    interaction = clicker(timers, in_channel=False)
+
+    run(interaction, submit(SprintModal, committed=180))
+
+    assert interaction.response.calls == [("message", explain(NotInCoworkingChannel()), {"ephemeral": True})]
+    assert timers.timers == {} and interaction.message.views == []
+
+
+@pytest.mark.parametrize("running", [{}, SPRINT], ids=["pomodoro running", "sprint running"])
+def test_long_sprint_on_a_message_left_enabled_shows_the_running_timer_and_disables_it(clock, timers, running):
+    # A member has one timer at a time, a pomodoro or a sprint.
+    timers.timers[MEMBER_ID] = timer(**running)
+    clock[0] = at(30)
+    interaction = clicker(timers)
+
+    run(interaction, SPRINT_BUTTON)
+
+    [(kind, content, message)] = interaction.response.calls
+    assert (kind, content, message["ephemeral"]) == ("message", ALREADY_RUNNING, True)
+    assert message["embed"].title == ("🏃 Long sprint" if running else "🍅 Work 2 of 5")
+    assert [buttons(view) for view in interaction.message.views] == [RUNNING]
 
 
 def test_a_second_popup_shows_the_timer_the_first_one_started(clock, timers):
@@ -630,7 +731,7 @@ def test_delete_deletes_the_running_timer_and_says_so(clock, timers):
     assert kind == "edit"
     assert (message["content"], message["embed"].title, message["view"]) == (None, "\N{WASTEBASKET} Timer deleted", None)
     assert timers.timers == {}
-    assert interaction.client.deleted == [MEMBER_ID]  # stops the rest, and turns Start Co-Working back on
+    assert interaction.client.deleted == [MEMBER_ID]  # stops the rest, and turns the start buttons back on
 
 
 @pytest.mark.parametrize("finished", [False, True])

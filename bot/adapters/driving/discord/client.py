@@ -16,9 +16,10 @@ from bot.adapters.driving.discord.ui.create_channel import (
 from bot.adapters.driving.discord.ui.coworking import (
     DELETED_WHILE_AWAY,
     DELETED_WITH_CHANNEL,
+    LongSprintButton,
+    PomodoroButton,
     PomodoroTimerView,
     ShowTimerButton,
-    StartCoworkingButton,
     deleted_embed,
     offer_view,
     phase_change,
@@ -86,7 +87,7 @@ class TempVoiceClient(discord.Client):
         # - The task that deletes the timer once they have been out of its
         #   channel for AWAY_TIME_LIMIT.
         self._absences: dict[int, asyncio.Task[None]] = {}
-        # - Their Start Co-Working messages whose button is disabled, by
+        # - Their co-working messages whose start buttons are disabled, by
         #   message ID, to turn back on when the timer ends or is deleted.
         #   After a restart, the member's Show my timer button does it.
         self._disabled_offers: dict[int, dict[int, discord.Message]] = {}
@@ -105,10 +106,10 @@ class TempVoiceClient(discord.Client):
 
     async def setup_hook(self) -> None:
         # Handle clicks on every control panel, naming prompt, push-to-talk
-        # card, Start Co-Working message and pomodoro timer, including those
+        # card, co-working message and pomodoro timer, including those
         # posted before a restart.
         self.add_view(HostControlsView())
-        self.add_dynamic_items(StartCoworkingButton, ShowTimerButton)
+        self.add_dynamic_items(PomodoroButton, LongSprintButton, ShowTimerButton)
         self.add_view(PomodoroTimerView())
         self.add_view(NamingPromptView())
         self.add_view(PushToTalkHelpView())
@@ -255,7 +256,7 @@ class TempVoiceClient(discord.Client):
             log.warning("Could not post the push-to-talk card in channel %s", channel.id, exc_info=True)
 
     async def _offer_coworking(self, member: discord.Member, channel: discord.VoiceChannel) -> None:
-        """Post a Start Co-Working message for a member who joined a co-working channel, mentioning them."""
+        """Post a co-working message for a member who joined a co-working channel, mentioning them."""
         request = ShouldOfferCoworkingRequest(
             channel_id=channel.id, member_id=member.id, member_is_bot=member.bot, now=discord.utils.utcnow()
         )
@@ -277,13 +278,13 @@ class TempVoiceClient(discord.Client):
         await _log_failure("redraw a pomodoro timer", redraw_pomodoro(interaction, plan))
 
     def track_offer(self, member_id: int, message: discord.Message) -> None:
-        """Remember a member's Start Co-Working message whose button is disabled, to turn it back on later."""
+        """Remember a member's co-working message whose start buttons are disabled, to turn them back on later."""
         self._disabled_offers.setdefault(member_id, {})[message.id] = message
 
     def follow_pomodoro(self, member_id: int, plan: PomodoroPlan) -> None:
         """Tell the member in the channel when each work period and break of their new timer ends.
 
-        When the timer ends, the bot turns their Start Co-Working buttons back on.
+        When the timer ends, the bot turns their start buttons back on.
         """
         _keep_one_task(
             self._pomodoro_sessions, member_id, asyncio.create_task(self._follow_pomodoro(member_id, plan.started_at))
@@ -350,7 +351,7 @@ class TempVoiceClient(discord.Client):
             await self.pomodoro_deleted(member_id, reason=DELETED_WITH_CHANNEL)
 
     async def pomodoro_deleted(self, member_id: int, *, reason: str | None = None) -> None:
-        """Stop all the bot does for a member's deleted timer, and turn their Start Co-Working buttons back on.
+        """Stop all the bot does for a member's deleted timer, and turn their start buttons back on.
 
         Give the reason when the member did not delete it themselves: the copy
         of their timer the bot is redrawing, if any, then says so. When they
@@ -377,7 +378,7 @@ class TempVoiceClient(discord.Client):
             except discord.NotFound:
                 pass  # the message, or its channel, is gone
             except discord.HTTPException:
-                log.warning("Could not turn Start Co-Working back on for member %s", member_id, exc_info=True)
+                log.warning("Could not turn the start buttons back on for member %s", member_id, exc_info=True)
 
     def _start_countdown(
         self, channel_id: int, deadline: datetime, prompt: discord.Message | None

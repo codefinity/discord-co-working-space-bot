@@ -6,7 +6,7 @@ the bot then posts a message in the new channel with a button that opens it,
 and a countdown to when the channel is deleted unless the host names it. The
 popup asks for the name and the user limit (2 to 5). Once the host has
 submitted it, the message is replaced by the control panel, followed by the
-Start Co-Working message everyone who joins gets (see coworking.py).
+co-working message everyone who joins gets (see coworking.py).
 """
 
 import asyncio
@@ -219,7 +219,7 @@ class NameAndLimitModal(discord.ui.Modal, title="Name your channel"):
             log.exception("Could not post the control panel in channel %s", request.channel_id)
             message += " I couldn't post your channel's controls, though."
         if isinstance(channel, discord.VoiceChannel):
-            # The host gets the Start Co-Working message everyone who joins
+            # The host gets the co-working message everyone who joins
             # gets, now that they have named the channel, unless they have a
             # pomodoro timer running. They just clicked, so they are not pinged.
             offer = ShouldOfferCoworkingRequest(

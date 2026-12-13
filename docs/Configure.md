@@ -29,7 +29,7 @@ The number at the end of the link grants exactly the permissions below. If you b
 | Permission | What the bot uses it for |
 |---|---|
 | View Channels | Seeing the trigger channels, their categories and the channels it creates |
-| Send Messages | Posting the naming prompt, the control panel and each member's Start Co-Working message in new channels, and telling members in a trigger channel why they got no channel |
+| Send Messages | Posting the naming prompt, the control panel and each member's co-working message in new channels, and telling members in a trigger channel why they got no channel |
 | Embed Links | Formatting the naming prompt and the control panel as embeds |
 | Connect | Moving members into channels, and allowing or denying Connect when the host locks a channel |
 | Manage Channels | Creating, renaming, limiting and deleting channels |
@@ -121,4 +121,4 @@ These are set in code, in `bot/core/domain/temp_channel.py`, and aren't settings
 
 - The user limits the host can choose, in the naming popup and with Set limit, 2 to 5: `USER_LIMIT_MIN` and `USER_LIMIT_MAX`.
 - The starting user limit of 2, which is also the popup's default: `STARTING_USER_LIMIT`.
-- The limits of a pomodoro timer, in `bot/core/domain/pomodoro.py`: 1 minute to 12 hours of committed work, work periods of 5 to 120 minutes and breaks of 1 to 60 minutes. The popup's choices and defaults (2 hours, 25 minutes and 5 minutes) are in `bot/adapters/driving/discord/ui/coworking.py`.
+- The limits of a pomodoro timer, in `bot/core/domain/pomodoro.py`: 1 minute to 12 hours of committed work, work periods of 5 to 120 minutes and breaks of 1 to 60 minutes. A long sprint has the same limits on its length. The popups' choices and defaults (2 hours, 25 minutes and 5 minutes for a pomodoro timer, `DEFAULT_SPRINT_MINUTES` of 2 hours for a long sprint) are in `bot/adapters/driving/discord/ui/coworking.py`.

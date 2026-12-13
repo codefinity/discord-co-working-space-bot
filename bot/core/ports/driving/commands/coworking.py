@@ -1,7 +1,8 @@
 """Command ports for feature 10: starting each member's own pomodoro timer, adding work to it, and deleting it.
 
 Unlike the host's controls, these answer anyone in the channel, each for their
-own timer. A member has one timer at a time (the user's choice).
+own timer. A member has one timer at a time (the user's choice). A long sprint
+(the user's request) is a timer without pomodoros: one work period, no breaks.
 """
 
 from abc import ABC, abstractmethod
@@ -17,10 +18,10 @@ class StartPomodoroRequest:
     started_at: datetime
     committed_minutes: int
     """How long the member commits to work in all, breaks not included."""
-    work_minutes: int
-    """How long each work period lasts."""
-    break_minutes: int
-    """How long each break between two work periods lasts."""
+    work_minutes: int | None
+    """How long each work period lasts. None, with break_minutes None, for a long sprint."""
+    break_minutes: int | None
+    """How long each break between two work periods lasts. None, with work_minutes None, for a long sprint."""
 
 
 @dataclass(frozen=True)
@@ -43,7 +44,8 @@ class StartPomodoroUseCase(ABC):
         """Start the member's pomodoro timer. Ask GetPomodoro for what to show.
 
         Raises InvalidPomodoro unless the committed work is 1 minute to 12
-        hours, a work period 5 to 120 minutes, and a break 1 to 60 minutes.
+        hours, and a work period 5 to 120 minutes and a break 1 to 60 minutes,
+        or neither for a long sprint.
         Raises PomodoroAlreadyRunning while the member's timer is running: a
         member has one at a time. A finished timer is replaced. Raises
         NotInCoworkingChannel unless the member is in the voice channel: the

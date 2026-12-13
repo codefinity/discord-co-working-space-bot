@@ -59,18 +59,18 @@ def explain(error: DomainError) -> str:
         case InvalidPomodoro():
             return (
                 f"Commit to {COMMITTED_MINUTES_MIN} minute to {COMMITTED_MINUTES_MAX // 60} hours of work, "
-                f"in work periods of {WORK_MINUTES_MIN} to {WORK_MINUTES_MAX} minutes, "
-                f"with breaks of {BREAK_MINUTES_MIN} to {BREAK_MINUTES_MAX} minutes."
+                f"in work periods of {WORK_MINUTES_MIN} to {WORK_MINUTES_MAX} minutes "
+                f"with breaks of {BREAK_MINUTES_MIN} to {BREAK_MINUTES_MAX} minutes, or in one long sprint."
             )
         case PomodoroAlreadyRunning():
             return (
-                "You already have a pomodoro timer running, and you can have only one at a time. "
-                "Click **Start Co-Working** to see it, and use its **Add time** button to work longer."
+                "You already have a timer running, and you can have only one at a time. "
+                "Click **Pomodoro** or **Long Sprint** to see it, and use its **Add time** button to work longer."
             )
         case NoPomodoroRunning():
             return (
-                "You have no pomodoro timer running: it has finished or been deleted, "
-                "or I lost it when I restarted. Click **Start Co-Working** to start a new one."
+                "You have no timer running: it has finished or been deleted, "
+                "or I lost it when I restarted. Click **Pomodoro** or **Long Sprint** to start a new one."
             )
         case NotInCoworkingChannel():
             return "Join this voice channel first: your timer belongs to it."
