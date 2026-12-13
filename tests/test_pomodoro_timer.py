@@ -20,7 +20,7 @@ from bot.adapters.driving.discord.ui.coworking import (
     StartCoworkingButton,
     DELETED_WHILE_AWAY,
     DELETED_WITH_CHANNEL,
-    coworking_offer,
+    coworking_offer_embed,
     deleted_embed,
     minutes_label,
     not_yours,
@@ -99,7 +99,7 @@ def buttons(view: discord.ui.View) -> list[tuple[str, str, bool]]:
 def test_the_message_mentions_the_member_and_has_their_start_button():
     view = build(lambda: offer_view(MEMBER_ID, running=False))
 
-    assert coworking_offer("<@200>").startswith("<@200>, click **Start Co-Working**")
+    assert coworking_offer_embed().description.startswith("Click **Start Co-Working**")
     assert buttons(view) == READY
     assert view.children[0].item.style is discord.ButtonStyle.success
 
@@ -965,7 +965,8 @@ def test_the_client_posts_the_message_when_the_core_says_so(offered):
 
     if offered:
         [message] = channel.posted
-        assert message["content"] == coworking_offer("<@200>")
+        assert message["content"] == "<@200>"  # outside the card, where a mention can ping
+        assert message["embed"].description == coworking_offer_embed().description
         assert message["allowed_mentions"].to_dict()["users"] == [200]  # pings them
         assert buttons(message["view"]) == READY
     else:

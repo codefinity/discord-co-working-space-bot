@@ -96,10 +96,14 @@ DELETED_WITH_CHANNEL = "Its voice channel was deleted, so I deleted it too."
 # --- The message each member gets when they join ------------------------------
 
 
-def coworking_offer(member_mention: str) -> str:
-    return (
-        f"{member_mention}, click **Start Co-Working** to set up your own pomodoro timer. "
-        "Only you will see it."
+def coworking_offer_embed() -> discord.Embed:
+    """The card of a member's Start Co-Working message (the user's choice).
+
+    A mention in an embed never pings, so the message's content mentions the member.
+    """
+    return discord.Embed(
+        description="Click **Start Co-Working** to set up your own pomodoro timer. Only you will see it.",
+        colour=discord.Colour.blurple(),
     )
 
 
@@ -113,7 +117,8 @@ def not_yours(member_id: int) -> str:
 async def post_coworking_offer(channel: discord.VoiceChannel, member: discord.abc.User, *, ping: bool) -> None:
     """Offer a member who joined the channel their own pomodoro timer, in its text chat."""
     await channel.send(
-        coworking_offer(member.mention),
+        member.mention,
+        embed=coworking_offer_embed(),
         view=offer_view(member.id, running=False),
         allowed_mentions=discord.AllowedMentions(users=[member]) if ping else discord.AllowedMentions.none(),
     )
