@@ -12,22 +12,6 @@ class InvalidChannelName(DomainError):
     """The channel name is blank or too long."""
 
 
-class InvalidCoworkingHours(DomainError):
-    """The hours the host will work are not a whole number from 1 to 12."""
-
-
-class InvalidAddedTime(DomainError):
-    """The time the host wants to add is none, or more than 12 hours and 59 minutes."""
-
-
-class NoCoworkingSession(DomainError):
-    """The host wants to add time, but the bot knows of no co-working session in the channel.
-
-    Either the host has not started co-working, or the bot restarted since:
-    it keeps sessions in memory only.
-    """
-
-
 class InvalidUserLimit(DomainError):
     """The user limit is not one the host can choose (2 to 5)."""
 
@@ -70,6 +54,31 @@ class GuestHostsAnotherChannel(DomainError):
     def __init__(self, channel_id: int) -> None:
         super().__init__(channel_id)
         self.channel_id = channel_id
+
+
+class InvalidPomodoro(DomainError):
+    """A pomodoro timer's committed work, work period or break is outside its limits (see pomodoro.py)."""
+
+
+class PomodoroAlreadyRunning(DomainError):
+    """The member already has a pomodoro timer running, and a member has one at a time."""
+
+
+class NoPomodoroRunning(DomainError):
+    """The member has no pomodoro timer running: it has finished or been deleted, or the bot has restarted since."""
+
+
+class NotInCoworkingChannel(DomainError):
+    """The member tried to start a pomodoro timer in a voice channel they are not in."""
+
+
+class InvalidAddedTime(DomainError):
+    """The work to add to a pomodoro timer is under 1 minute, or would take it past 12 hours."""
+
+    def __init__(self, most_minutes: int) -> None:
+        super().__init__(most_minutes)
+        self.most_minutes = most_minutes
+        """The most the member can still add to their timer, in minutes."""
 
 
 class NotMutedByHost(DomainError):

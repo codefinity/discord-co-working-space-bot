@@ -1,4 +1,4 @@
-"""Feature 1: the host ends their channel with an End Co-Working button."""
+"""Feature 1: the host ends their channel with the naming prompt's End Co-Working button."""
 
 from bot.core.ports.driven.channel_repository import ChannelRepository
 from bot.core.ports.driven.voice_platform import VoicePlatform

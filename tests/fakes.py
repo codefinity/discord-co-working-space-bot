@@ -3,10 +3,11 @@
 from dataclasses import replace
 
 from bot.core.domain.errors import TryAgainLater
-from bot.core.domain.temp_channel import CoworkingSession, TempChannel
+from bot.core.domain.pomodoro import PomodoroTimer
+from bot.core.domain.temp_channel import TempChannel
 from bot.core.ports.driven.channel_repository import ChannelRepository
-from bot.core.ports.driven.coworking_sessions import CoworkingSessions
 from bot.core.ports.driven.muted_guests import MutedGuests
+from bot.core.ports.driven.pomodoro_timers import PomodoroTimers
 from bot.core.ports.driven.unnamed_channels import UnnamedChannels
 from bot.core.ports.driven.voice_platform import VoiceChannelState, VoiceMember, VoicePlatform
 
@@ -95,11 +96,6 @@ class FakePlatform(VoicePlatform):
         if self.rate_limited:
             raise TryAgainLater(600.0)
         self.channels[channel_id]["name"] = name
-
-    async def set_topic(self, channel_id, topic):
-        if self.rate_limited:
-            raise TryAgainLater(retry_after=60)
-        self.channels[channel_id]["topic"] = topic
 
     async def set_user_limit(self, channel_id, user_limit):
         self.user_limits_set.append(user_limit)
@@ -193,16 +189,22 @@ class FakeUnnamedChannels(UnnamedChannels):
         self.channel_ids.remove(channel_id)
         return True
 
+    async def contains(self, channel_id):
+        return channel_id in self.channel_ids
 
-class FakeCoworkingSessions(CoworkingSessions):
+
+class FakePomodoroTimers(PomodoroTimers):
     def __init__(self) -> None:
-        self.sessions: dict[int, CoworkingSession] = {}
+        self.timers: dict[int, PomodoroTimer] = {}
 
-    async def save(self, channel_id, session):
-        self.sessions[channel_id] = session
+    async def get(self, member_id):
+        return self.timers.get(member_id)
 
-    async def get(self, channel_id):
-        return self.sessions.get(channel_id)
+    async def save(self, timer):
+        self.timers[timer.member_id] = timer
+
+    async def remove(self, member_id):
+        self.timers.pop(member_id, None)
 
 
 def open_channel(

@@ -100,12 +100,6 @@ class DiscordVoicePlatform(VoicePlatform):
         channel = self._voice_channel(channel_id)
         await _within_rate_limit(channel.edit(name=name, reason=AUDIT_LOG_REASON))
 
-    async def set_topic(self, channel_id: int, topic: str) -> None:
-        channel = self._voice_channel(channel_id)
-        # Voice channels have no topic. The status is the nearest equivalent:
-        # Discord shows it under the channel's name.
-        await _within_rate_limit(channel.edit(status=topic, reason=AUDIT_LOG_REASON))
-
     async def set_user_limit(self, channel_id: int, user_limit: int) -> None:
         channel = self._voice_channel(channel_id)
         await _within_rate_limit(channel.edit(user_limit=user_limit, reason=AUDIT_LOG_REASON))
@@ -240,14 +234,14 @@ def _new_channel_overwrites(
     a private category would be visible to everyone: the category's are
     copied. Two permissions are then denied to @everyone and to every role and
     member the category names, the host included (the user's choices):
-    - Set Voice Channel Status, so only the bot sets the status, which shows
-      the hours the host will work;
+    - Set Voice Channel Status, so nobody can change the status Discord shows
+      under the channel's name (the bot sets none at present);
     - Use Voice Activity, so everyone joins silent and talks only while holding
       their push-to-talk key.
-    Both are allowed to the bot's own member, whose overwrite beats its roles':
-    the bot sets the status, and Discord refuses an overwrite edit that sets a
-    permission the bot lacks in the channel. Discord does not apply overwrites
-    to members with Administrator.
+    Both are allowed to the bot's own member, whose overwrite beats its roles',
+    because Discord refuses an overwrite edit that sets a permission the bot
+    lacks in the channel. Discord does not apply overwrites to members with
+    Administrator.
     """
     source: Overwrites = category.overwrites if category is not None else {}
     # Copies, so the category's own overwrites are never changed.

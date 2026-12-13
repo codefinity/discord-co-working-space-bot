@@ -29,7 +29,7 @@ The number at the end of the link grants exactly the permissions below. If you b
 | Permission | What the bot uses it for |
 |---|---|
 | View Channels | Seeing the trigger channels, their categories and the channels it creates |
-| Send Messages | Posting the naming prompt, the control panel and the co-working times in new channels, and telling members in a trigger channel why they got no channel |
+| Send Messages | Posting the naming prompt, the control panel and each member's Start Co-Working message in new channels, and telling members in a trigger channel why they got no channel |
 | Embed Links | Formatting the naming prompt and the control panel as embeds |
 | Connect | Moving members into channels, and allowing or denying Connect when the host locks a channel |
 | Manage Channels | Creating, renaming, limiting and deleting channels |
@@ -37,7 +37,7 @@ The number at the end of the link grants exactly the permissions below. If you b
 | Move Members | Moving the host into the new channel, and kicking guests |
 | Mute Members | Muting and unmuting guests |
 | Use Voice Activity | Making everyone use push-to-talk in the channels it creates. Discord only lets the bot deny a permission it holds, so the bot keeps it itself. |
-| Set Voice Channel Status | Showing the co-working hours and start time under the channel's name. The bot also needs it to deny it to everyone else in the channels it creates, so that only the bot can change the status. |
+| Set Voice Channel Status | Denying it to everyone else in the channels it creates, so that nobody can change the status under the channel's name. Discord only lets the bot deny a permission it holds. |
 
 Discord creates a role named after the bot that holds these permissions. Don't remove the permissions from that role. The bot doesn't need **Administrator**, so don't give it that.
 
@@ -121,4 +121,4 @@ These are set in code, in `bot/core/domain/temp_channel.py`, and aren't settings
 
 - The user limits the host can choose, in the naming popup and with Set limit, 2 to 5: `USER_LIMIT_MIN` and `USER_LIMIT_MAX`.
 - The starting user limit of 2, which is also the popup's default: `STARTING_USER_LIMIT`.
-- The hours the host can choose when starting co-working, 1 to 12: `COWORKING_HOURS_MIN` and `COWORKING_HOURS_MAX`.
+- The limits of a pomodoro timer, in `bot/core/domain/pomodoro.py`: 1 minute to 12 hours of committed work, work periods of 5 to 120 minutes and breaks of 1 to 60 minutes. The popup's choices and defaults (2 hours, 25 minutes and 5 minutes) are in `bot/adapters/driving/discord/ui/coworking.py`.

@@ -5,8 +5,8 @@ The bot creates the channel as soon as a member joins a trigger channel, called
 the bot then posts a message in the new channel with a button that opens it,
 and a countdown to when the channel is deleted unless the host names it. The
 popup asks for the name and the user limit (2 to 5). Once the host has
-submitted it, the message is replaced by the control panel, where the host
-starts co-working.
+submitted it, the message is replaced by the control panel, followed by the
+Start Co-Working message everyone who joins gets (see coworking.py).
 """
 
 import asyncio
@@ -18,6 +18,7 @@ from typing import Any, cast
 import discord
 
 from bot.adapters.driving.discord.ui.countdown import countdown_bar
+from bot.adapters.driving.discord.ui.coworking import post_coworking_offer
 from bot.adapters.driving.discord.ui.host_controls import (
     chosen_number,
     end_channel,
@@ -34,6 +35,7 @@ from bot.core.domain.temp_channel import (
     STARTING_USER_LIMIT,
 )
 from bot.core.ports.driving.commands.create_channel import SetNameAndLimitRequest
+from bot.core.ports.driving.queries.coworking import ShouldOfferCoworkingRequest
 
 log = logging.getLogger(__name__)
 
@@ -216,6 +218,18 @@ class NameAndLimitModal(discord.ui.Modal, title="Name your channel"):
         except (discord.HTTPException, LookupError):
             log.exception("Could not post the control panel in channel %s", request.channel_id)
             message += " I couldn't post your channel's controls, though."
+        if isinstance(channel, discord.VoiceChannel):
+            # The host gets the Start Co-Working message everyone who joins
+            # gets, now that they have named the channel, unless they have a
+            # pomodoro timer running. They just clicked, so they are not pinged.
+            offer = ShouldOfferCoworkingRequest(
+                channel_id=channel.id, member_id=interaction.user.id, member_is_bot=False, now=discord.utils.utcnow()
+            )
+            try:
+                if await client_of(interaction).use_cases.should_offer_coworking.execute(offer):
+                    await post_coworking_offer(channel, interaction.user, ping=False)
+            except discord.HTTPException:
+                log.warning("Could not offer co-working to the host of %s", request.channel_id, exc_info=True)
         await reply(interaction, message)
 
     async def on_error(self, interaction: discord.Interaction, error: Exception, /) -> None:

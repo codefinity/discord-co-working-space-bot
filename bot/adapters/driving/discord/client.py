@@ -13,20 +13,31 @@ from bot.adapters.driving.discord.ui.create_channel import (
     post_bug_report_reminder,
     post_naming_prompt,
 )
-from bot.adapters.driving.discord.ui.host_controls import (
-    CoworkingTimerView,
-    HostControlsView,
-    count_down_coworking,
+from bot.adapters.driving.discord.ui.coworking import (
+    PomodoroTimerView,
+    ShowTimerButton,
+    StartCoworkingButton,
+    deleted_embed,
+    offer_view,
+    phase_change,
+    post_coworking_offer,
+    redraw_pomodoro,
 )
+from bot.adapters.driving.discord.ui.host_controls import HostControlsView
 from bot.adapters.driving.discord.ui.push_to_talk import PushToTalkHelpView, post_push_to_talk_card
 from bot.adapters.driving.discord.rate_limits import refuse_early_only_when_exhausted
 from bot.adapters.driving.discord.ui.messages import creation_failure, creation_refusal
 from bot.adapters.driving.discord.use_cases import UseCases
 from bot.core.domain.errors import DomainError, NotInTriggerChannel, TryAgainLater
+from bot.core.domain.pomodoro import AWAY_TIME_LIMIT
 from bot.core.domain.temp_channel import NAMING_TIME_LIMIT
 from bot.core.ports.driving.commands.create_channel import CreateChannelRequest
-from bot.core.ports.driving.commands.host_controls import CoworkingTimes
 from bot.core.ports.driving.commands.housekeeping import ReleaseMuteRequest
+from bot.core.ports.driving.queries.coworking import (
+    GetPomodoroRequest,
+    PomodoroPlan,
+    ShouldOfferCoworkingRequest,
+)
 
 log = logging.getLogger(__name__)
 
@@ -60,11 +71,23 @@ class TempVoiceClient(discord.Client):
         # here until they finish. A restart loses them, and the channels they
         # were for are kept.
         self._countdowns: set[asyncio.Task[None]] = set()
-        # The co-working timer in each channel: the task that redraws it, and
-        # its message, so that starting again replaces it. Kept until the
-        # channel is deleted, even once the time is up. A restart loses them,
-        # and their messages stop being redrawn.
-        self._coworking_timers: dict[int, tuple[asyncio.Task[None], discord.Message]] = {}
+        # What the bot does for each member's pomodoro timer, by member ID. A
+        # restart loses all of it, as it loses the timers.
+        # - The task that redraws the copy of their timer they were last shown,
+        #   refreshed or added time to, and the click it answered. Each stops
+        #   within 15 minutes, when Discord stops letting the bot edit it.
+        self._pomodoros: dict[int, asyncio.Task[None]] = {}
+        self._pomodoro_clicks: dict[int, discord.Interaction] = {}
+        # - The task that tells them in the timer's channel when each work
+        #   period and break ends, until the timer ends.
+        self._pomodoro_sessions: dict[int, asyncio.Task[None]] = {}
+        # - The task that deletes the timer once they have been out of its
+        #   channel for AWAY_TIME_LIMIT.
+        self._absences: dict[int, asyncio.Task[None]] = {}
+        # - Their Start Co-Working messages whose button is disabled, by
+        #   message ID, to turn back on when the timer ends or is deleted.
+        #   After a restart, the member's Show my timer button does it.
+        self._disabled_offers: dict[int, dict[int, discord.Message]] = {}
 
     # The use cases need a VoicePlatform, which needs this client, so main.py
     # sets them after creating the client instead of passing them in.
@@ -80,9 +103,11 @@ class TempVoiceClient(discord.Client):
 
     async def setup_hook(self) -> None:
         # Handle clicks on every control panel, naming prompt, push-to-talk
-        # card and co-working timer, including those posted before a restart.
+        # card, Start Co-Working message and pomodoro timer, including those
+        # posted before a restart.
         self.add_view(HostControlsView())
-        self.add_view(CoworkingTimerView())
+        self.add_dynamic_items(StartCoworkingButton, ShowTimerButton)
+        self.add_view(PomodoroTimerView())
         self.add_view(NamingPromptView())
         self.add_view(PushToTalkHelpView())
 
@@ -128,6 +153,9 @@ class TempVoiceClient(discord.Client):
                 await self._remove_notice(member.id)
             if after_id in self.trigger_channel_ids and isinstance(after.channel, discord.VoiceChannel):
                 await self._create_channel(member, after.channel)
+        if isinstance(after.channel, discord.VoiceChannel):
+            await _log_failure("offer co-working", self._offer_coworking(member, after.channel))
+        await _log_failure("check where a pomodoro timer's member is", self._check_presence(member.id, after_id))
 
         await _log_failure(
             "release a mute",
@@ -141,7 +169,6 @@ class TempVoiceClient(discord.Client):
             )
 
     async def on_guild_channel_delete(self, channel: discord.abc.GuildChannel) -> None:
-        self._stop_coworking_timer(channel.id)
         await _log_failure(
             "record a deleted channel", self.use_cases.end_deleted_channel.execute(channel.id)
         )
@@ -221,39 +248,123 @@ class TempVoiceClient(discord.Client):
         except discord.HTTPException:
             log.warning("Could not post the push-to-talk card in channel %s", channel.id, exc_info=True)
 
-    async def start_coworking_timer(
-        self, channel_id: int, message: discord.Message, times: CoworkingTimes
-    ) -> None:
-        """Redraw the co-working timer in a message until the time is up.
+    async def _offer_coworking(self, member: discord.Member, channel: discord.VoiceChannel) -> None:
+        """Post a Start Co-Working message for a member who joined a co-working channel, mentioning them."""
+        request = ShouldOfferCoworkingRequest(
+            channel_id=channel.id, member_id=member.id, member_is_bot=member.bot, now=discord.utils.utcnow()
+        )
+        if await self.use_cases.should_offer_coworking.execute(request):
+            await post_coworking_offer(channel, member, ping=True)
 
-        A channel has one timer. Starting again stops the previous one and
-        deletes its message; adding time restarts the redrawing in the same
-        message, with the new end.
+    # --- Pomodoro timers (feature 10) ------------------------------------------
+
+    def start_redrawing(self, interaction: discord.Interaction, plan: PomodoroPlan) -> None:
+        """Redraw the pomodoro timer shown in reply to a click, for as long as Discord allows."""
+        self._pomodoro_clicks[interaction.user.id] = interaction
+        _keep_one_task(
+            self._pomodoros, interaction.user.id, asyncio.create_task(self._redraw_pomodoro(interaction, plan))
+        )
+
+    async def _redraw_pomodoro(self, interaction: discord.Interaction, plan: PomodoroPlan) -> None:
+        # The redrawing starts here, inside the task, so a timer replaced
+        # before its task runs leaves no coroutine unawaited.
+        await _log_failure("redraw a pomodoro timer", redraw_pomodoro(interaction, plan))
+
+    def track_offer(self, member_id: int, message: discord.Message) -> None:
+        """Remember a member's Start Co-Working message whose button is disabled, to turn it back on later."""
+        self._disabled_offers.setdefault(member_id, {})[message.id] = message
+
+    def follow_pomodoro(self, member_id: int, plan: PomodoroPlan) -> None:
+        """Tell the member in the channel when each work period and break of their new timer ends.
+
+        When the timer ends, the bot turns their Start Co-Working buttons back on.
         """
-        previous = self._stop_coworking_timer(channel_id)
-        task = asyncio.create_task(self._redraw_coworking_timer(message, times))
-        self._coworking_timers[channel_id] = (task, message)
-        if previous is not None and previous.id != message.id:
+        _keep_one_task(
+            self._pomodoro_sessions, member_id, asyncio.create_task(self._follow_pomodoro(member_id, plan.started_at))
+        )
+
+    async def _follow_pomodoro(self, member_id: int, started_at: datetime) -> None:
+        await _log_failure("follow a pomodoro timer", self._announce_phase_changes(member_id, started_at))
+
+    async def _announce_phase_changes(self, member_id: int, started_at: datetime) -> None:
+        announced = started_at  # the last end of a work period or break announced
+        while True:
+            # The timer is read again after each wait: the member may have
+            # added time to it, or deleted it, meanwhile.
+            plan = await self.use_cases.get_pomodoro.execute(GetPomodoroRequest(member_id=member_id))
+            if plan is None or plan.started_at != started_at:
+                return  # deleted: pomodoro_deleted has done the rest
+            change = next((phase.ends_at for phase in plan.phases if phase.ends_at > announced), None)
+            if change is None:
+                break
+            now = discord.utils.utcnow()
+            if change > now:
+                await asyncio.sleep((change - now).total_seconds())
+                continue
+            await self._announce(member_id, plan, change)
+            announced = change
+        await self._reenable_offers(member_id)
+
+    async def _announce(self, member_id: int, plan: PomodoroPlan, at: datetime) -> None:
+        """Tell the member, with a ping, in their timer's channel, that a work period or break has ended."""
+        channel = self.get_channel(plan.channel_id)
+        if not isinstance(channel, discord.VoiceChannel):
+            return  # the channel has been deleted
+        try:
+            await channel.send(
+                phase_change(f"<@{member_id}>", plan, at),
+                allowed_mentions=discord.AllowedMentions(users=[discord.Object(member_id)]),
+            )
+        except discord.HTTPException:
+            log.warning("Could not tell member %s about their pomodoro timer", member_id, exc_info=True)
+
+    async def _check_presence(self, member_id: int, channel_id: int | None) -> None:
+        """Start the countdown to deleting a member's timer when they leave its channel, and stop it when they come back."""
+        plan = await self.use_cases.get_pomodoro.execute(GetPomodoroRequest(member_id=member_id))
+        if plan is None or not plan.is_running(discord.utils.utcnow()):
+            return
+        if channel_id == plan.channel_id:
+            _cancel(self._absences.pop(member_id, None))
+        elif member_id not in self._absences:
+            # Moving between other channels does not restart it: they have been away since they left.
+            _keep_one_task(self._absences, member_id, asyncio.create_task(self._delete_if_still_away(member_id)))
+
+    async def _delete_if_still_away(self, member_id: int) -> None:
+        await _log_failure("delete the pomodoro timer of a member who left", self._wait_then_delete(member_id))
+
+    async def _wait_then_delete(self, member_id: int) -> None:
+        await asyncio.sleep(AWAY_TIME_LIMIT.total_seconds())
+        # The core checks again that they have not come back.
+        if await self.use_cases.delete_abandoned_pomodoro.execute(member_id):
+            await self.pomodoro_deleted(member_id, away=True)
+
+    async def pomodoro_deleted(self, member_id: int, *, away: bool = False) -> None:
+        """Stop all the bot does for a member's deleted timer, and turn their Start Co-Working buttons back on.
+
+        If it was deleted because they were away, the copy of their timer the
+        bot is redrawing, if any, says so; when they delete it themselves, the
+        copy they clicked already does.
+        """
+        redrawing = self._pomodoros.pop(member_id, None)
+        click = self._pomodoro_clicks.pop(member_id, None)
+        _cancel(redrawing)
+        _cancel(self._pomodoro_sessions.pop(member_id, None))
+        _cancel(self._absences.pop(member_id, None))
+        if away and redrawing is not None and click is not None:
             try:
-                await previous.delete()
-            except discord.NotFound:
-                pass
+                await click.edit_original_response(content=None, embed=deleted_embed(away=True), view=None)
             except discord.HTTPException:
-                log.warning("Could not delete the previous co-working timer %s", previous.id, exc_info=True)
+                log.info("Could not show member %s that their timer was deleted", member_id, exc_info=True)
+        await self._reenable_offers(member_id)
 
-    async def _redraw_coworking_timer(self, message: discord.Message, times: CoworkingTimes) -> None:
-        # The redrawing starts here, inside the task, so a timer stopped before
-        # its task runs leaves no coroutine unawaited.
-        await _log_failure("redraw a co-working timer", count_down_coworking(message, times))
-
-    def _stop_coworking_timer(self, channel_id: int) -> discord.Message | None:
-        """Stop redrawing a channel's co-working timer, and return its message, if it has one."""
-        timer = self._coworking_timers.pop(channel_id, None)
-        if timer is None:
-            return None
-        task, message = timer
-        task.cancel()
-        return message
+    async def _reenable_offers(self, member_id: int) -> None:
+        for message in self._disabled_offers.pop(member_id, {}).values():
+            try:
+                await message.edit(view=offer_view(member_id, running=False))
+            except discord.NotFound:
+                pass  # the message, or its channel, is gone
+            except discord.HTTPException:
+                log.warning("Could not turn Start Co-Working back on for member %s", member_id, exc_info=True)
 
     def _start_countdown(
         self, channel_id: int, deadline: datetime, prompt: discord.Message | None
@@ -303,6 +414,27 @@ class TempVoiceClient(discord.Client):
             pass  # Already deleted.
         except discord.HTTPException:
             log.warning("Could not delete the notice %s", message.id, exc_info=True)
+
+
+def _cancel(task: asyncio.Task[None] | None) -> None:
+    """Cancel a task, unless it is the one running this code."""
+    if task is not None and task is not asyncio.current_task():
+        task.cancel()
+
+
+def _keep_one_task(tasks: dict[int, asyncio.Task[None]], key: int, task: asyncio.Task[None]) -> None:
+    """Keep the task as the one for the key, cancelling the one before, and forget it once it is done.
+
+    asyncio keeps only weak references to tasks, so they must be kept somewhere.
+    """
+    _cancel(tasks.pop(key, None))
+    tasks[key] = task
+
+    def forget(done: asyncio.Task[None]) -> None:
+        if tasks.get(key) is done:
+            del tasks[key]
+
+    task.add_done_callback(forget)
 
 
 async def _log_failure(what: str, work: Awaitable[None]) -> None:

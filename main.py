@@ -13,18 +13,20 @@ import discord
 from dotenv import load_dotenv
 
 from bot.adapters.driven.discord.voice_platform import DiscordVoicePlatform
-from bot.adapters.driven.memory.coworking_sessions import InMemoryCoworkingSessions
 from bot.adapters.driven.memory.muted_guests import InMemoryMutedGuests
+from bot.adapters.driven.memory.pomodoro_timers import InMemoryPomodoroTimers
 from bot.adapters.driven.memory.unnamed_channels import InMemoryUnnamedChannels
 from bot.adapters.driven.sqlite.channel_repository import SqliteChannelRepository
 from bot.adapters.driving.discord.client import TempVoiceClient
 from bot.adapters.driving.discord.use_cases import UseCases
 from bot.core.ports.driven.channel_repository import ChannelRepository
-from bot.core.use_cases.commands.add_coworking_time import AddCoworkingTime
+from bot.core.use_cases.commands.add_pomodoro_time import AddPomodoroTime
 from bot.core.use_cases.commands.close_channel import CloseChannel
 from bot.core.use_cases.commands.close_empty_channel import CloseEmptyChannel
 from bot.core.use_cases.commands.close_unnamed_channel import CloseUnnamedChannel
 from bot.core.use_cases.commands.create_channel import CreateChannel
+from bot.core.use_cases.commands.delete_abandoned_pomodoro import DeleteAbandonedPomodoro
+from bot.core.use_cases.commands.delete_pomodoro import DeletePomodoro
 from bot.core.use_cases.commands.end_deleted_channel import EndDeletedChannel
 from bot.core.use_cases.commands.kick_guest import KickGuest
 from bot.core.use_cases.commands.lock_channel import LockChannel
@@ -34,12 +36,14 @@ from bot.core.use_cases.commands.release_mute import ReleaseMute
 from bot.core.use_cases.commands.rename_channel import RenameChannel
 from bot.core.use_cases.commands.set_name_and_limit import SetNameAndLimit
 from bot.core.use_cases.commands.set_user_limit import SetUserLimit
-from bot.core.use_cases.commands.start_coworking import StartCoworking
+from bot.core.use_cases.commands.start_pomodoro import StartPomodoro
 from bot.core.use_cases.commands.transfer_ownership import TransferOwnership
 from bot.core.use_cases.commands.unlock_channel import UnlockChannel
 from bot.core.use_cases.commands.unmute_guest import UnmuteGuest
 from bot.core.use_cases.queries.get_hosted_channel import GetHostedChannel
+from bot.core.use_cases.queries.get_pomodoro import GetPomodoro
 from bot.core.use_cases.queries.list_guests import ListGuests
+from bot.core.use_cases.queries.should_offer_coworking import ShouldOfferCoworking
 
 
 @dataclass(frozen=True)
@@ -108,7 +112,7 @@ def build_use_cases(
     platform = DiscordVoicePlatform(client)
     muted_guests = InMemoryMutedGuests()
     unnamed_channels = InMemoryUnnamedChannels()
-    coworking_sessions = InMemoryCoworkingSessions()
+    pomodoro_timers = InMemoryPomodoroTimers()
     close_empty_channel = CloseEmptyChannel(platform=platform, repository=repository)
     return UseCases(
         create_channel=CreateChannel(
@@ -128,15 +132,13 @@ def build_use_cases(
         unlock_channel=UnlockChannel(platform=platform, repository=repository),
         mute_guest=MuteGuest(platform=platform, repository=repository, muted_guests=muted_guests),
         unmute_guest=UnmuteGuest(platform=platform, repository=repository, muted_guests=muted_guests),
-        start_coworking=StartCoworking(
-            platform=platform, repository=repository, sessions=coworking_sessions
-        ),
-        add_coworking_time=AddCoworkingTime(
-            platform=platform, repository=repository, sessions=coworking_sessions
-        ),
         transfer_ownership=TransferOwnership(
             platform=platform, repository=repository, muted_guests=muted_guests
         ),
+        start_pomodoro=StartPomodoro(pomodoro_timers=pomodoro_timers, platform=platform),
+        add_pomodoro_time=AddPomodoroTime(pomodoro_timers=pomodoro_timers),
+        delete_pomodoro=DeletePomodoro(pomodoro_timers=pomodoro_timers),
+        delete_abandoned_pomodoro=DeleteAbandonedPomodoro(pomodoro_timers=pomodoro_timers, platform=platform),
         close_empty_channel=close_empty_channel,
         close_unnamed_channel=CloseUnnamedChannel(
             platform=platform, repository=repository, unnamed_channels=unnamed_channels
@@ -146,6 +148,10 @@ def build_use_cases(
         release_mute=ReleaseMute(platform=platform, muted_guests=muted_guests),
         get_hosted_channel=GetHostedChannel(platform=platform, repository=repository),
         list_guests=ListGuests(platform=platform, repository=repository, muted_guests=muted_guests),
+        should_offer_coworking=ShouldOfferCoworking(
+            repository=repository, unnamed_channels=unnamed_channels, pomodoro_timers=pomodoro_timers
+        ),
+        get_pomodoro=GetPomodoro(pomodoro_timers=pomodoro_timers),
     )
 
 

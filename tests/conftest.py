@@ -1,9 +1,9 @@
 import pytest
 
 from tests.fakes import (
-    FakeCoworkingSessions,
     FakeMutedGuests,
     FakePlatform,
+    FakePomodoroTimers,
     FakeRepository,
     FakeUnnamedChannels,
 )
@@ -30,5 +30,6 @@ def unnamed_channels() -> FakeUnnamedChannels:
 
 
 @pytest.fixture
-def coworking_sessions() -> FakeCoworkingSessions:
-    return FakeCoworkingSessions()
+def pomodoro_timers() -> FakePomodoroTimers:
+    return FakePomodoroTimers()
+

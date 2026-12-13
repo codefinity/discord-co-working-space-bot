@@ -2,6 +2,5 @@
 
 A command changes Discord, the database or the muted guests, and returns at
 most what the caller needs to reply: CreateChannel returns the new channel's
-ID, SetNameAndLimit and RenameChannel the name they set, and StartCoworking
-the status it set and the session's start and end times.
+ID, and SetNameAndLimit and RenameChannel the name they set.
 """

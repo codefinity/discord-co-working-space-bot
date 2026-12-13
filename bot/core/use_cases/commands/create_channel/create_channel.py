@@ -64,6 +64,13 @@ class CreateChannel(CreateChannelUseCase):
             await self._platform.delete_channel(channel_id)
             raise
 
+        # The host now has NAMING_TIME_LIMIT to name it (CloseUnnamedChannel).
+        # This comes before the move: Discord can report the host's arrival
+        # before move_member returns, and ShouldOfferCoworking must already see
+        # that the channel is waiting for a name, or it offers the host Start
+        # Co-Working before they have named it.
+        await self._unnamed_channels.add(channel_id)
+
         try:
             moved = False
             # The member may have left while the channel was being created.
@@ -83,8 +90,6 @@ class CreateChannel(CreateChannelUseCase):
             await self._close(channel_id)
             raise NotInTriggerChannel
 
-        # The host now has NAMING_TIME_LIMIT to name it (CloseUnnamedChannel).
-        await self._unnamed_channels.add(channel_id)
         return channel_id
 
     async def _is_in_trigger_channel(self, request: CreateChannelRequest) -> bool:
@@ -93,5 +98,6 @@ class CreateChannel(CreateChannelUseCase):
         )
 
     async def _close(self, channel_id: int) -> None:
+        await self._unnamed_channels.remove(channel_id)
         await self._platform.delete_channel(channel_id)
         await self._repository.end(channel_id)

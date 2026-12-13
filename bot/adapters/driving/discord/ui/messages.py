@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, cast
 
 import discord
 
+from bot.adapters.driving.discord.ui.countdown import minutes_label
 from bot.core.domain.errors import (
     AlreadyHostsChannel,
     CannotTargetHost,
@@ -15,19 +16,26 @@ from bot.core.domain.errors import (
     GuestNotInChannel,
     InvalidAddedTime,
     InvalidChannelName,
-    InvalidCoworkingHours,
+    InvalidPomodoro,
     InvalidUserLimit,
-    NoCoworkingSession,
+    NoPomodoroRunning,
     NotATempChannel,
+    NotInCoworkingChannel,
     NotInTriggerChannel,
     NotMutedByHost,
     NotTheHost,
+    PomodoroAlreadyRunning,
     TryAgainLater,
 )
+from bot.core.domain.pomodoro import (
+    BREAK_MINUTES_MAX,
+    BREAK_MINUTES_MIN,
+    COMMITTED_MINUTES_MAX,
+    COMMITTED_MINUTES_MIN,
+    WORK_MINUTES_MAX,
+    WORK_MINUTES_MIN,
+)
 from bot.core.domain.temp_channel import (
-    ADDED_HOURS_MAX,
-    COWORKING_HOURS_MAX,
-    COWORKING_HOURS_MIN,
     NAME_MAX_LENGTH,
     USER_LIMIT_MAX,
     USER_LIMIT_MIN,
@@ -48,16 +56,30 @@ def explain(error: DomainError) -> str:
     match error:
         case InvalidChannelName():
             return f"The channel name must be 1 to {NAME_MAX_LENGTH} characters long."
-        case InvalidCoworkingHours():
+        case InvalidPomodoro():
             return (
-                f"Enter a whole number of hours from {COWORKING_HOURS_MIN} to {COWORKING_HOURS_MAX}."
+                f"Commit to {COMMITTED_MINUTES_MIN} minute to {COMMITTED_MINUTES_MAX // 60} hours of work, "
+                f"in work periods of {WORK_MINUTES_MIN} to {WORK_MINUTES_MAX} minutes, "
+                f"with breaks of {BREAK_MINUTES_MIN} to {BREAK_MINUTES_MAX} minutes."
             )
-        case InvalidAddedTime():
-            return f"Add at least 1 minute, and at most {ADDED_HOURS_MAX} hours and 59 minutes."
-        case NoCoworkingSession():
+        case PomodoroAlreadyRunning():
             return (
-                "I don't know of a co-working session in this channel, maybe because I restarted. "
-                "Click **Start Co-Working** on the control panel to start one."
+                "You already have a pomodoro timer running, and you can have only one at a time. "
+                "Click **Start Co-Working** to see it, and use its **Add time** button to work longer."
+            )
+        case NoPomodoroRunning():
+            return (
+                "You have no pomodoro timer running: it has finished or been deleted, "
+                "or I lost it when I restarted. Click **Start Co-Working** to start a new one."
+            )
+        case NotInCoworkingChannel():
+            return "Join this voice channel first: your timer belongs to it."
+        case InvalidAddedTime(most_minutes=most) if most < 1:
+            return f"Your timer already holds {minutes_label(COMMITTED_MINUTES_MAX)} of work, the most a timer can."
+        case InvalidAddedTime(most_minutes=most):
+            return (
+                f"Add 1 min to {minutes_label(most)}: "
+                f"a timer holds at most {minutes_label(COMMITTED_MINUTES_MAX)} of work."
             )
         case InvalidUserLimit():
             return f"Choose a user limit from {USER_LIMIT_MIN} to {USER_LIMIT_MAX}."

@@ -19,3 +19,6 @@ class InMemoryUnnamedChannels(UnnamedChannels):
             return False
         self._channel_ids.remove(channel_id)
         return True
+
+    async def contains(self, channel_id: int) -> bool:
+        return channel_id in self._channel_ids

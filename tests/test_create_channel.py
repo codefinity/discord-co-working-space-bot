@@ -270,6 +270,30 @@ def test_a_new_channel_waits_for_its_host_to_name_it(platform, repository, unnam
     assert unnamed_channels.channel_ids == {channel_id}
 
 
+def test_the_channel_waits_for_a_name_before_the_host_arrives_in_it(platform, repository, unnamed_channels):
+    # Discord can report the host's arrival before the move returns, and the
+    # bot must not offer them Start Co-Working then (ShouldOfferCoworking).
+    waiting_when_moved = []
+    move = platform.move_member
+
+    async def move_and_look(**kwargs):
+        waiting_when_moved.append(set(unnamed_channels.channel_ids))
+        return await move(**kwargs)
+
+    platform.move_member = move_and_look
+    channel_id = create(platform, repository, unnamed_channels=unnamed_channels)
+
+    assert waiting_when_moved == [{channel_id}]
+
+
+def test_a_channel_whose_move_fails_does_not_wait(platform, repository, unnamed_channels):
+    platform.move_error = RuntimeError("Discord is down")
+
+    with pytest.raises(RuntimeError):
+        create(platform, repository, unnamed_channels=unnamed_channels)
+    assert unnamed_channels.channel_ids == set()
+
+
 def test_a_channel_closed_while_it_is_created_does_not_wait(platform, repository, unnamed_channels):
     platform.after_create = lambda: platform.voice.pop(MEMBER_ID)
 
@@ -352,11 +376,6 @@ def test_sets_the_name_with_the_icon(platform, repository, new_channel):
     name = set_name_and_limit(platform, repository, "  Movie night  ")
     assert name == "🏠Movie night"
     assert platform.channels[CHANNEL_ID]["name"] == "🏠Movie night"
-
-
-def test_naming_leaves_the_status_for_start_coworking(platform, repository, new_channel):
-    set_name_and_limit(platform, repository)
-    assert "topic" not in platform.channels[CHANNEL_ID]
 
 
 def test_keeps_the_name_it_was_created_with_in_the_database(platform, repository, new_channel):
@@ -487,7 +506,7 @@ def test_refuses_a_channel_deleted_in_discord(platform, repository, new_channel)
         set_name_and_limit(platform, repository)
 
 
-# --- Ending the channel (the End Co-Working buttons) ---------------------------
+# --- Ending the channel (the naming prompt's End Co-Working button) ------------
 
 
 def end_channel(platform, repository, actor_id=HOST_ID):

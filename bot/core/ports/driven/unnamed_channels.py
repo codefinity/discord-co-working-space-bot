@@ -17,3 +17,7 @@ class UnnamedChannels(ABC):
     @abstractmethod
     async def remove(self, channel_id: int) -> bool:
         """Forget the channel, and return whether it was still waiting for a name."""
+
+    @abstractmethod
+    async def contains(self, channel_id: int) -> bool:
+        """Whether the channel is still waiting for its host to name it."""
