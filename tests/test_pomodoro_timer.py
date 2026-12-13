@@ -888,6 +888,23 @@ def test_when_the_channel_is_deleted_the_bot_deletes_its_timers_and_stops_them(t
     assert client._disabled_offers == {}
 
 
+def test_a_timer_reply_deleted_with_the_channel_is_no_error(timers, caplog):
+    # Everyone leaves while their timers run: the bot deletes the channel, and
+    # the replies that showed the timers go with its text chat.
+    timers.timers[MEMBER_ID] = timer()
+    timers.timers[OTHER_MEMBER_ID] = replace(timer(), member_id=OTHER_MEMBER_ID)
+    client = bot_client(timers)
+    for member_id in (MEMBER_ID, OTHER_MEMBER_ID):
+        client._pomodoros[member_id] = PendingTask()  # type: ignore[assignment]
+        client._pomodoro_clicks[member_id] = Interaction(user_id=member_id, gone=True)  # type: ignore[assignment]
+
+    with caplog.at_level("INFO"):
+        asyncio.run(client.on_guild_channel_delete(SimpleNamespace(id=CHANNEL_ID)))  # type: ignore[arg-type]
+
+    assert timers.timers == {}
+    assert caplog.records == []
+
+
 def test_after_5_minutes_the_bot_keeps_the_timer_of_a_member_who_came_back(clock, timers):
     timers.timers[MEMBER_ID] = timer()
     offer = OfferMessage()

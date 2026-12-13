@@ -364,8 +364,10 @@ class TempVoiceClient(discord.Client):
         if reason is not None and redrawing is not None and click is not None:
             try:
                 await click.edit_original_response(content=None, embed=deleted_embed(reason), view=None)
+            except discord.NotFound:
+                pass  # the reply is gone: deleted with its channel's text chat, or dismissed by the member
             except discord.HTTPException:
-                log.info("Could not show member %s that their timer was deleted", member_id, exc_info=True)
+                log.warning("Could not show member %s that their timer was deleted", member_id, exc_info=True)
         await self._reenable_offers(member_id)
 
     async def _reenable_offers(self, member_id: int) -> None:
