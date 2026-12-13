@@ -2,14 +2,14 @@
 
 This Discord bot lets members create their own small co-working voice channels when they need them. A member joins the "Create Your Workspace" voice channel, and the bot creates a channel for them, moves them into it and makes them its host. The member then picks the channel's name and user limit (2 to 5 people) in a popup. Everyone who joins can click **Start Co-Working** to set up their own pomodoro timer, which only they see. The host controls the channel with a panel of buttons, and the bot deletes the channel when the last person leaves.
 
-It is a copy of the temporary room bot (the one behind "Create Your Room"), and works the same way, except that new channels are called "🏠<name>'s Co-Working Space", the button that ends a channel is called **End Co-Working** and is only on the naming message, not on the control panel, the popup asks for the user limit instead of a topic, the user limit is always 2 to 5 (Set limit included), everyone who joins gets a **Start Co-Working** button for their own pomodoro timer, the host can hand the channel to a guest with **Transfer Ownership**, and everyone in a channel must use push-to-talk.
+It is a copy of the temporary room bot (the one behind "Create Your Room"), and works the same way, except that new channels are called "💼<name>'s Co-Working Space", the button that ends a channel is called **End Co-Working** and is only on the naming message, not on the control panel, the popup asks for the user limit instead of a topic, the user limit is always 2 to 5 (Set limit included), everyone who joins gets a **Start Co-Working** button for their own pomodoro timer, the host can hand the channel to a guest with **Transfer Ownership**, and everyone in a channel must use push-to-talk.
 
 ## How it works
 
-1. A member joins a **trigger channel**, such as "Create Your Workspace", one of the voice channels you choose. The bot creates a voice channel called "🏠<their name>'s Co-Working Space" in that trigger channel's category, with the category's permissions and a user limit of 2. It moves the member into the channel and makes them its host.
+1. A member joins a **trigger channel**, such as "Create Your Workspace", one of the voice channels you choose. The bot creates a voice channel called "💼<their name>'s Co-Working Space" in that trigger channel's category, with the category's permissions and a user limit of 2. It moves the member into the channel and makes them its host.
    Everyone in the channel, the host included, starts out silent: they are heard only while they hold their push-to-talk key. Discord switches them to push-to-talk in that channel.
 2. In the new channel's text chat, the bot posts a reminder to report bugs, with a link to your bug report channel if you set one. Next it posts a card saying the channel uses push-to-talk, with a red **How do I set up push-to-talk?** button. Whoever clicks it gets the setup steps in a reply only they can see, with keys, key combinations and mouse buttons that work well for it. Then it posts a message that asks the host to name the channel, with a countdown: the host has **2 minutes**. A bar of coloured squares shrinks and turns from green to yellow to red, next to the time left, redrawn every 5 seconds.
-3. The host clicks **Change name and limit**. A popup asks for the channel's name, which is required, and its user limit: 2, 3, 4 or 5 people, the host included, with 2 already chosen. The bot applies them when the host clicks **Submit**. The bot puts 🏠 in front of every room's name, including the one the host chooses. The bot then replaces the message with a control panel (see Host controls), and offers the host a pomodoro timer (see Co-working timer).
+3. The host clicks **Change name and limit**. A popup asks for the channel's name, which is required, and its user limit: 2, 3, 4 or 5 people, the host included, with 2 already chosen. The bot applies them when the host clicks **Submit**. The bot puts 💼 in front of every room's name, including the one the host chooses. The bot then replaces the message with a control panel (see Host controls), and offers the host a pomodoro timer (see Co-working timer).
 4. Instead, the host can click **End Co-Working** on that message to delete the channel straight away.
 5. If the host hasn't submitted the popup when the 2 minutes are up, the bot deletes the channel, and everyone in it is disconnected.
 6. When everyone has left, the bot deletes the channel.
@@ -22,7 +22,7 @@ Everyone in the channel can see the control panel, but only the host can use it.
 
 | Button | What it does |
 |---|---|
-| Rename | Opens a popup with the current name filled in, without the 🏠, which the bot adds back. Discord allows only two renames every 10 minutes. After that, the bot tells the host how long to wait. |
+| Rename | Opens a popup with the current name filled in, without the 💼, which the bot adds back. Discord allows only two renames every 10 minutes. After that, the bot tells the host how long to wait. |
 | Set limit | Sets how many people can be in the channel: 2, 3, 4 or 5, the host included. The popup starts with the current limit chosen. |
 | Lock | Stops anyone new from joining, except the host. People already in the channel can stay. |
 | Unlock | Lets anyone who could join before the lock join again. |
@@ -67,7 +67,7 @@ Discord lets a bot update such a private reply for only 15 minutes, so the bot r
 
 ## What the bot stores
 
-The bot keeps a small SQLite database with one row for each channel it created. Each row holds the channel's ID, the server's ID, the host's user ID (the current host, after a transfer), the name the channel was created with (such as "🏠Nikhil's Co-Working Space"), and when the channel started and ended. Rows are kept after their channel ends. The bot does not store messages, mutes, which guests were in a channel, or who hosted it before a transfer.
+The bot keeps a small SQLite database with one row for each channel it created. Each row holds the channel's ID, the server's ID, the host's user ID (the current host, after a transfer), the name the channel was created with (such as "💼Nikhil's Co-Working Space"), and when the channel started and ended. Rows are kept after their channel ends. The bot does not store messages, mutes, which guests were in a channel, or who hosted it before a transfer.
 
 ## Getting started
 

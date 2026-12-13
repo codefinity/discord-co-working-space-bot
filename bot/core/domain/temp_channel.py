@@ -23,8 +23,8 @@ STARTING_USER_LIMIT = USER_LIMIT_MIN
 NAMING_TIME_LIMIT = timedelta(minutes=2)
 
 # Every channel's name starts with this icon (the user's choice), such as
-# "🏠Nikhil's Co-Working Space", so members can tell these rooms from the server's own channels.
-ROOM_ICON = "\N{HOUSE BUILDING}"
+# "💼Nikhil's Co-Working Space", so members can tell these rooms from the server's own channels.
+ROOM_ICON = "\N{BRIEFCASE}"
 
 # Discord allows channel names of 1 to 100 characters. The host chooses the
 # part after the icon. The icon is 1 character to Python but 2 in UTF-16,
@@ -44,7 +44,7 @@ class TempChannel:
 
 
 def temporary_name(host_name: str) -> str:
-    """The name a new channel has until its host chooses one, such as "🏠Nikhil's Co-Working Space"."""
+    """The name a new channel has until its host chooses one, such as "💼Nikhil's Co-Working Space"."""
     space = "Co-Working Space"
     suffix = f"'s {space}"
     host_name = host_name.strip()[: NAME_MAX_LENGTH - len(suffix)]

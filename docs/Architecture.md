@@ -21,7 +21,7 @@ Discord adapter (`adapters/driving/discord/`), which calls the core only through
   - The bot connects (`on_ready`), which runs the reconcile use case.
 - UI: Discord embeds, buttons and popups (modals). The UI has its own folder, `adapters/driving/discord/ui/`, with one module per feature, kept apart from the event handlers. It is still part of this adapter: like the event handlers, it calls the core only through driving ports.
 
-Discord only lets a bot open a popup in reply to an interaction, such as a button click. Joining a voice channel is not an interaction. So the bot creates the channel with a temporary name ("🏠<host>'s Co-Working Space"), and posts a button in it that opens the popup for its name and user limit (see Features.md). For the same reason, when the bot creates no channel for a member, it tells them in the trigger channel's text chat, and deletes that message when they leave.
+Discord only lets a bot open a popup in reply to an interaction, such as a button click. Joining a voice channel is not an interaction. So the bot creates the channel with a temporary name ("💼<host>'s Co-Working Space"), and posts a button in it that opens the popup for its name and user limit (see Features.md). For the same reason, when the bot creates no channel for a member, it tells them in the trigger channel's text chat, and deletes that message when they leave.
 
 ## Core
 

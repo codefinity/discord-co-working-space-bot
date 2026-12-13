@@ -52,7 +52,7 @@ def test_get_hosted_channel_returns_the_current_name_and_limit(platform, reposit
 
 
 def test_get_hosted_channel_leaves_out_the_icon_so_the_host_does_not_edit_it(platform, repository):
-    platform.channels[CHANNEL_ID]["name"] = "🏠Movie night"
+    platform.channels[CHANNEL_ID]["name"] = "💼Movie night"
 
     assert get_hosted_channel(platform, repository).name == "Movie night"
 

@@ -72,7 +72,7 @@ def test_creates_a_channel_named_after_the_member_saves_the_host_and_moves_them_
 
     assert platform.created[channel_id] == {
         "guild_id": GUILD_ID,
-        "name": "🏠Nikhil's Co-Working Space",
+        "name": "💼Nikhil's Co-Working Space",
         "user_limit": 2,  # the naming popup's default
         "in_category_of": TRIGGER_ID,
     }
@@ -81,7 +81,7 @@ def test_creates_a_channel_named_after_the_member_saves_the_host_and_moves_them_
             channel_id=channel_id,
             guild_id=GUILD_ID,
             host_id=MEMBER_ID,
-            name="🏠Nikhil's Co-Working Space",
+            name="💼Nikhil's Co-Working Space",
             topic=None,
         )
     ]
@@ -92,10 +92,10 @@ def test_creates_a_channel_named_after_the_member_saves_the_host_and_moves_them_
 @pytest.mark.parametrize(
     ("member_name", "channel_name"),
     [
-        ("Nikhil", "🏠Nikhil's Co-Working Space"),
-        ("  Nikhil  ", "🏠Nikhil's Co-Working Space"),
-        ("x" * 120, "🏠" + "x" * 79 + "'s Co-Working Space"),  # 98 characters after the icon
-        ("   ", "🏠Co-Working Space"),
+        ("Nikhil", "💼Nikhil's Co-Working Space"),
+        ("  Nikhil  ", "💼Nikhil's Co-Working Space"),
+        ("x" * 120, "💼" + "x" * 79 + "'s Co-Working Space"),  # 98 characters after the icon
+        ("   ", "💼Co-Working Space"),
     ],
 )
 def test_the_temporary_name_has_the_icon_and_is_trimmed_cut_to_fit_and_never_blank(
@@ -348,7 +348,7 @@ def new_channel(platform, repository):
     """A channel just created for the host, with its temporary name and starting user limit."""
     channel = open_channel(platform, repository)
     platform.channels[CHANNEL_ID].update(
-        name="🏠Nikhil's Co-Working Space", user_limit=STARTING_USER_LIMIT
+        name="💼Nikhil's Co-Working Space", user_limit=STARTING_USER_LIMIT
     )
     return channel
 
@@ -374,8 +374,8 @@ def set_name_and_limit(
 
 def test_sets_the_name_with_the_icon(platform, repository, new_channel):
     name = set_name_and_limit(platform, repository, "  Movie night  ")
-    assert name == "🏠Movie night"
-    assert platform.channels[CHANNEL_ID]["name"] == "🏠Movie night"
+    assert name == "💼Movie night"
+    assert platform.channels[CHANNEL_ID]["name"] == "💼Movie night"
 
 
 def test_keeps_the_name_it_was_created_with_in_the_database(platform, repository, new_channel):
@@ -387,31 +387,31 @@ def test_keeping_the_name_does_not_spend_a_rename(platform, repository, new_chan
     platform.rate_limited = True  # a rename would raise TryAgainLater
 
     name = set_name_and_limit(platform, repository, name="Nikhil's Co-Working Space")
-    assert name == "🏠Nikhil's Co-Working Space"
+    assert name == "💼Nikhil's Co-Working Space"
 
 
 def test_an_icon_the_host_types_is_not_doubled(platform, repository, new_channel):
-    assert set_name_and_limit(platform, repository, name="🏠 Movie night") == "🏠Movie night"
-    assert platform.channels[CHANNEL_ID]["name"] == "🏠Movie night"
+    assert set_name_and_limit(platform, repository, name="💼 Movie night") == "💼Movie night"
+    assert platform.channels[CHANNEL_ID]["name"] == "💼Movie night"
 
 
 def test_accepts_a_name_of_98_characters(platform, repository, new_channel):
     set_name_and_limit(platform, repository, name="x" * 98)
-    assert platform.channels[CHANNEL_ID]["name"] == "🏠" + "x" * 98
+    assert platform.channels[CHANNEL_ID]["name"] == "💼" + "x" * 98
 
 
-@pytest.mark.parametrize("name", ["", "   ", "🏠", "x" * 99])
+@pytest.mark.parametrize("name", ["", "   ", "💼", "x" * 99])
 def test_refuses_an_invalid_name_and_changes_nothing(platform, repository, new_channel, name):
     with pytest.raises(InvalidChannelName):
         set_name_and_limit(platform, repository, name=name, user_limit=4)
-    assert platform.channels[CHANNEL_ID]["name"] == "🏠Nikhil's Co-Working Space"
+    assert platform.channels[CHANNEL_ID]["name"] == "💼Nikhil's Co-Working Space"
     assert platform.user_limits_set == []
 
 
 def test_refuses_a_guest(platform, repository, new_channel):
     with pytest.raises(NotTheHost):
         set_name_and_limit(platform, repository, actor_id=GUEST_ID, user_limit=4)
-    assert platform.channels[CHANNEL_ID]["name"] == "🏠Nikhil's Co-Working Space"
+    assert platform.channels[CHANNEL_ID]["name"] == "💼Nikhil's Co-Working Space"
     assert platform.user_limits_set == []
 
 
@@ -433,7 +433,7 @@ def test_refuses_a_user_limit_outside_2_to_5_and_changes_nothing(
 ):
     with pytest.raises(InvalidUserLimit):
         set_name_and_limit(platform, repository, user_limit=user_limit)
-    assert platform.channels[CHANNEL_ID]["name"] == "🏠Nikhil's Co-Working Space"
+    assert platform.channels[CHANNEL_ID]["name"] == "💼Nikhil's Co-Working Space"
     assert platform.channels[CHANNEL_ID]["user_limit"] == STARTING_USER_LIMIT
 
 
