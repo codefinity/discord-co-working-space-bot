@@ -9,7 +9,9 @@ import discord
 from bot.core.domain.errors import (
     AlreadyHostsChannel,
     CannotTargetHost,
+    CannotTransferToBot,
     DomainError,
+    GuestHostsAnotherChannel,
     GuestNotInChannel,
     InvalidChannelName,
     InvalidCoworkingHours,
@@ -64,6 +66,13 @@ def explain(error: DomainError) -> str:
             return "You can't do that to yourself."
         case GuestNotInChannel():
             return "That member isn't in this channel any more."
+        case CannotTransferToBot():
+            return "A bot can't host a channel, because it can't use these controls."
+        case GuestHostsAnotherChannel(channel_id=channel_id):
+            return (
+                f"They already host <#{channel_id}>, and a member can host only one channel "
+                "at a time. They can take this one once everyone has left theirs."
+            )
         case NotMutedByHost():
             return (
                 "I can only unmute guests you muted with these controls, "

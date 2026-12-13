@@ -1,4 +1,4 @@
-"""Query ports for features 3 to 9: what the host's control panel reads.
+"""Query ports for features 3 to 11: what the host's control panel reads.
 
 Every query here checks that the member asking (the actor) hosts the channel,
 and raises NotATempChannel or NotTheHost if not, so the UI can refuse a member
@@ -16,6 +16,7 @@ class GuestAction(Enum):
     KICK = auto()
     MUTE = auto()
     UNMUTE = auto()
+    TRANSFER = auto()
 
 
 @dataclass(frozen=True)
@@ -64,4 +65,6 @@ class ListGuestsUseCase(ABC):
         - UNMUTE: the guests the host muted in this channel, and who are still
           muted. A guest a moderator muted is not listed, because the host
           cannot unmute them.
+        - TRANSFER: every guest who is not a bot, because a bot cannot use
+          the controls.
         """

@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS temp_channels (
     -- that is not declared exactly as INTEGER PRIMARY KEY.
     channel_id          BIGINT    NOT NULL PRIMARY KEY,        -- Discord voice channel ID
     guild_id            BIGINT    NOT NULL,                    -- Discord server ID
-    host_id             BIGINT    NOT NULL,                    -- user who created the channel
+    host_id             BIGINT    NOT NULL,                    -- user who hosts the channel: its creator, or who they handed it to
     -- The name and topic the channel was created with. They are not updated
     -- when the host renames the channel.
     name                TEXT      NOT NULL CHECK (length(name) BETWEEN 1 AND 100),

@@ -2,7 +2,7 @@
 
 This Discord bot lets members create their own small co-working voice channels when they need them. A member joins the "Create Your Workspace" voice channel, and the bot creates a channel for them, moves them into it and makes them its host. The member then picks the channel's name and user limit (2 to 5 people) in a popup, and clicks **Start Co-Working** to say how many hours they'll work. The host controls the channel with a panel of buttons, and the bot deletes the channel when the last person leaves.
 
-It is a copy of the temporary room bot (the one behind "Create Your Room"), and works the same way, except that new channels are called "🏠<name>'s Co-Working Space", the button that ends a channel is called **End Co-Working**, the popup asks for the user limit instead of a topic, the user limit is always 2 to 5 (Set limit included), and the status under the channel's name comes from **Start Co-Working**.
+It is a copy of the temporary room bot (the one behind "Create Your Room"), and works the same way, except that new channels are called "🏠<name>'s Co-Working Space", the button that ends a channel is called **End Co-Working**, the popup asks for the user limit instead of a topic, the user limit is always 2 to 5 (Set limit included), the status under the channel's name comes from **Start Co-Working**, and the host can hand the channel to a guest with **Transfer Ownership**.
 
 ## How it works
 
@@ -29,6 +29,7 @@ Everyone in the channel can see the control panel, but only the host can use it.
 | Kick | Disconnects a guest the host chooses. They can rejoin unless the channel is locked. |
 | Mute | Server-mutes a guest the host chooses. The mute is lifted when the guest moves to a different voice channel, or the next time they join voice after disconnecting. |
 | Unmute | Lifts a mute that the host applied with the panel. Only those guests are listed, so the host can't undo a mute applied by a moderator. |
+| Transfer Ownership | Makes a guest the host. The host picks them from a list of the other members in the channel, bots left out. From then on only the new host can use the panel, and the bot says so in the text chat. The old host stays in the channel as a guest, and can create a channel of their own. A locked channel stays locked, but it now lets the new host in instead of the old one. The bot refuses a guest who already hosts another channel that people are in. |
 | End Co-Working | Deletes the channel straight away, which disconnects everyone in it. There is no confirmation. |
 
 ## Limitations
@@ -36,15 +37,15 @@ Everyone in the channel can see the control panel, but only the host can use it.
 - The bot keeps mutes in memory only, so a restart forgets them. A guest who is muted when the bot restarts stays server-muted until a moderator unmutes them.
 - Discord limits how many channels a bot can create in each server in about a day, to a few thousand. If a server ever reaches it, members who join a trigger channel are told when they can try again.
 - The bot also keeps the 2-minute countdowns in memory. If it restarts during a countdown, it keeps that channel, even if the host never names it.
-- A member can host only one channel at a time. If they leave their channel while others stay in it, they can't create a new one until it ends. If they join a trigger channel meanwhile, the bot tells them so in its text chat.
+- A member can host only one channel at a time. If they leave their channel while others stay in it, they can't create a new one until it ends, unless they first hand it to a guest with **Transfer Ownership**. If they join a trigger channel meanwhile, the bot tells them so in its text chat.
 - Members with the **Administrator** permission can still edit a channel's status, because Discord doesn't let a bot stop them.
 - The status only says how long the host plans to work. The bot doesn't remind anyone or end the channel when those hours are up.
-- The host stays the host even after leaving. Nobody else can use the controls.
+- The host stays the host even after leaving, unless they handed the channel to a guest first. Nobody else can use the controls or claim them.
 - If the bot is offline when a channel empties, it deletes the channel when it starts again.
 
 ## What the bot stores
 
-The bot keeps a small SQLite database with one row for each channel it created. Each row holds the channel's ID, the server's ID, the host's user ID, the name the channel was created with (such as "🏠Nikhil's Co-Working Space"), and when the channel started and ended. Rows are kept after their channel ends. The bot does not store messages, mutes, or which guests were in a channel.
+The bot keeps a small SQLite database with one row for each channel it created. Each row holds the channel's ID, the server's ID, the host's user ID (the current host, after a transfer), the name the channel was created with (such as "🏠Nikhil's Co-Working Space"), and when the channel started and ended. Rows are kept after their channel ends. The bot does not store messages, mutes, which guests were in a channel, or who hosted it before a transfer.
 
 ## Getting started
 

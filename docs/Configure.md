@@ -33,7 +33,7 @@ The number at the end of the link grants exactly the permissions below. If you b
 | Embed Links | Formatting the naming prompt and the control panel as embeds |
 | Connect | Moving members into channels, and allowing or denying Connect when the host locks a channel |
 | Manage Channels | Creating, renaming, limiting and deleting channels |
-| Manage Roles | Changing who can join when the host locks or unlocks a channel, and stopping members from changing a new channel's status. Channel settings call this **Manage Permissions**. |
+| Manage Roles | Changing who can join when the host locks or unlocks a channel, or hands a locked channel to a guest, and stopping members from changing a new channel's status. Channel settings call this **Manage Permissions**. |
 | Move Members | Moving the host into the new channel, and kicking guests |
 | Mute Members | Muting and unmuting guests |
 | Set Voice Channel Status | Showing the co-working hours and start time under the channel's name. The bot also needs it to deny it to everyone else in the channels it creates, so that only the bot can change the status. |

@@ -72,6 +72,7 @@ class DiscordVoicePlatform(VoicePlatform):
                     member_id=member.id,
                     display_name=member.display_name,
                     server_muted=member.voice is not None and member.voice.mute,
+                    is_bot=member.bot,
                 )
                 for member in channel.members
             ),
@@ -139,6 +140,36 @@ class DiscordVoicePlatform(VoicePlatform):
             connect = True if locked else _category_connect(category_overwrites, member.id)
             _set_connect(overwrites, member, connect)
 
+        await _within_rate_limit(
+            channel.edit(
+                overwrites={target: o for target, o in overwrites.items() if not o.is_empty()},
+                reason=AUDIT_LOG_REASON,
+            )
+        )
+
+    async def hand_over_lock(self, *, channel_id: int, old_host_id: int, new_host_id: int) -> None:
+        channel = self._voice_channel(channel_id)
+        category_overwrites: Overwrites = channel.category.overwrites if channel.category else {}
+        overwrites = dict(channel.overwrites)
+
+        # Locking allows Connect to the host; unlocking sets it back to the
+        # category's value. So the channel is locked if the old host is
+        # allowed Connect where the category does not allow it to them.
+        old_host = _target_with_id(overwrites, old_host_id)
+        if (
+            old_host is None
+            or overwrites[old_host].connect is not True
+            or _category_connect(category_overwrites, old_host_id) is True
+        ):
+            return
+
+        _set_connect(overwrites, old_host, _category_connect(category_overwrites, old_host_id))
+        new_host = (
+            _target_with_id(overwrites, new_host_id)
+            or channel.guild.get_member(new_host_id)
+            or discord.Object(id=new_host_id, type=discord.Member)
+        )
+        _set_connect(overwrites, new_host, True)
         await _within_rate_limit(
             channel.edit(
                 overwrites={target: o for target, o in overwrites.items() if not o.is_empty()},

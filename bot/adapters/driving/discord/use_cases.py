@@ -18,6 +18,7 @@ from bot.core.ports.driving.commands.host_controls import (
     RenameChannelUseCase,
     SetUserLimitUseCase,
     StartCoworkingUseCase,
+    TransferOwnershipUseCase,
     UnlockChannelUseCase,
     UnmuteGuestUseCase,
 )
@@ -41,7 +42,7 @@ class UseCases:
     create_channel: CreateChannelUseCase
     set_name_and_limit: SetNameAndLimitUseCase
     close_channel: CloseChannelUseCase  # the End Co-Working buttons
-    # Features 3 to 10
+    # Features 3 to 11
     rename_channel: RenameChannelUseCase
     set_user_limit: SetUserLimitUseCase
     kick_guest: KickGuestUseCase
@@ -50,6 +51,7 @@ class UseCases:
     mute_guest: MuteGuestUseCase
     unmute_guest: UnmuteGuestUseCase
     start_coworking: StartCoworkingUseCase
+    transfer_ownership: TransferOwnershipUseCase
     # Feature 2 and other housekeeping
     close_empty_channel: CloseEmptyChannelUseCase
     close_unnamed_channel: CloseUnnamedChannelUseCase
@@ -58,6 +60,6 @@ class UseCases:
     release_mute: ReleaseMuteUseCase
 
     # --- Queries ---
-    # Features 1 and 3 to 9: what the popups and the control panel's lists show
+    # Features 1 and 3 to 11: what the popups and the control panel's lists show
     get_hosted_channel: GetHostedChannelUseCase
     list_guests: ListGuestsUseCase

@@ -33,6 +33,7 @@ from bot.core.use_cases.commands.rename_channel import RenameChannel
 from bot.core.use_cases.commands.set_name_and_limit import SetNameAndLimit
 from bot.core.use_cases.commands.set_user_limit import SetUserLimit
 from bot.core.use_cases.commands.start_coworking import StartCoworking
+from bot.core.use_cases.commands.transfer_ownership import TransferOwnership
 from bot.core.use_cases.commands.unlock_channel import UnlockChannel
 from bot.core.use_cases.commands.unmute_guest import UnmuteGuest
 from bot.core.use_cases.queries.get_hosted_channel import GetHostedChannel
@@ -125,6 +126,9 @@ def build_use_cases(
         mute_guest=MuteGuest(platform=platform, repository=repository, muted_guests=muted_guests),
         unmute_guest=UnmuteGuest(platform=platform, repository=repository, muted_guests=muted_guests),
         start_coworking=StartCoworking(platform=platform, repository=repository),
+        transfer_ownership=TransferOwnership(
+            platform=platform, repository=repository, muted_guests=muted_guests
+        ),
         close_empty_channel=close_empty_channel,
         close_unnamed_channel=CloseUnnamedChannel(
             platform=platform, repository=repository, unnamed_channels=unnamed_channels

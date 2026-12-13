@@ -28,11 +28,11 @@ Discord only lets a bot open a popup in reply to an interaction, such as a butto
 - `domain/`: the temporary channel entity and the business rules, such as the starting guest limit of 2 and the user limits of 2 to 5 the host can choose.
 - `ports/`: the interfaces that the core defines. Every method is async (`async def`), because discord.py runs on asyncio and a blocking call would stall every other event.
   - `driving/`: what the core offers to driving adapters. There is one port per use case, together with its request type, split into commands and queries (see Commands and Queries). The use cases implement these ports.
-    - `commands/`: `create_channel.py` (feature 1: creating a channel, then naming it), `host_controls.py` (features 3 to 10) and `housekeeping.py` (feature 2 and other work the bot does by itself).
+    - `commands/`: `create_channel.py` (feature 1: creating a channel, then naming it), `host_controls.py` (features 3 to 11) and `housekeeping.py` (feature 2 and other work the bot does by itself).
     - `queries/`: `host_controls.py` (what the popups and the control panel's lists show).
   - `driven/`: what the core needs from outside. Driven adapters implement these ports.
-    - `ChannelRepository`: saves and loads temporary channels.
-    - `VoicePlatform`: makes changes in Discord: create, rename and delete channels; set the topic (the channel's status); set the guest limit; lock and unlock; move, disconnect, server-mute and unmute members. It also reads a channel's current state: its name, guest limit and members, and which of them are server-muted.
+    - `ChannelRepository`: saves and loads temporary channels, and records a new host when the host hands a channel over.
+    - `VoicePlatform`: makes changes in Discord: create, rename and delete channels; set the topic (the channel's status); set the guest limit; lock and unlock, and let a new host into a locked channel in place of the old one; move, disconnect, server-mute and unmute members. It also reads a channel's current state: its name, guest limit and members, and which of them are bots or server-muted.
     - `MutedGuests`: remembers which guests the bot has server-muted, and in which channel.
     - `UnnamedChannels`: remembers which new channels are still waiting for their host to name them.
 - `use_cases/`: one folder per use case, split like the driving ports. `host_access.py` holds the host and guest checks that commands and queries share.
@@ -49,7 +49,7 @@ The core uses a light form of CQRS: use cases that change something (commands) a
 - Commands change Discord, the database or the muted guests. They return at most what the caller needs to reply: `CreateChannel` returns the new channel's ID, `SetNameAndLimit` and `RenameChannel` the name they set, and `StartCoworking` the status it set and the session's start and end times (`CoworkingStarted`), which the UI posts in each member's own time zone.
 - Queries never change anything. They return read models (frozen dataclasses defined with their port, such as `HostedChannel` and `Guest`), not domain entities.
   - `GetHostedChannel` returns the channel's current name and guest limit, to fill in the Rename and Set limit popups. The Change name and limit and Start Co-Working buttons run it only to refuse anyone but the host before their popups open; the naming popup starts with an empty name and a user limit of 2, and the hours popup starts empty.
-  - `ListGuests` returns the guests the host can pick for Kick, Mute or Unmute. For Unmute it applies the same rule as the `UnmuteGuest` command, so the list never offers a guest that a moderator muted.
+  - `ListGuests` returns the guests the host can pick for Kick, Mute, Unmute or Transfer Ownership. For Unmute it applies the same rule as the `UnmuteGuest` command, so the list never offers a guest that a moderator muted. For Transfer Ownership it leaves out bots, which the `TransferOwnership` command refuses.
 - Every query and every host command checks the host. The UI runs a query first, so it can refuse a member before asking them for input; the command checks again when it runs.
 - The UI does not read Discord to decide what to show. It asks a query, so the rules behind the lists live in the core and are tested there.
 
@@ -66,7 +66,7 @@ The core uses a light form of CQRS: use cases that change something (commands) a
 ## Data Ownership
 
 Discord owns each channel's current state: its name, status (the co-working hours), guest limit, whether it is locked, and who is in it. The database stores only what Discord does not know:
-- the host of each channel;
+- the host of each channel: its creator, or the guest they handed it to;
 - when each channel started and ended;
 - the name and topic the channel was created with. A channel is created with its host's name and no topic, so the topic is always empty;
 - the ID of the message that holds the host's control buttons. The column exists but is not filled in yet: the buttons work without it.
@@ -83,7 +83,7 @@ The two can disagree. The bot may be offline when a channel empties, an admin ma
 
 - Reconcile: when the bot connects, record the end of open channels that no longer exist in Discord, and delete open channels that are empty and record their end.
 - When an admin deletes a channel by hand, record its end.
-- A member hosts one channel at a time. If the open channel they host has nobody in it, or no longer exists, it should already have been closed; creating a new channel closes it first, so a stale row never stops them. The database also enforces the rule, with a unique index on the host of open channels.
+- A member hosts one channel at a time. If the open channel they host has nobody in it, or no longer exists, it should already have been closed; creating a new channel closes it first, so a stale row never stops them. Handing a channel to a guest follows the same rule: `TransferOwnership` refuses a guest who hosts another channel with people in it, and closes it first if it is empty or gone. The database also enforces the rule, with a unique index on the host of open channels.
 - When creating a channel: create it in Discord, save its row, then move the host in. If saving fails, delete the Discord channel. If the host has left the trigger channel by then, delete the new channel and record its end. Otherwise it would stay empty for good, because the clean-up only runs when someone leaves.
 - Naming countdown: `CreateChannel` adds the new channel to `UnnamedChannels`. The Discord client then posts the naming prompt and starts a timer that redraws the prompt's countdown every 5 seconds and, when `NAMING_TIME_LIMIT` (2 minutes) has passed, runs `CloseUnnamedChannel`, which deletes the channel and records its end if it is still waiting. `SetNameAndLimit` takes the channel off the list as soon as the host's answer is valid, before it changes anything in Discord, so the countdown cannot run out while the name is being changed. The timers live in the client only, so a restart cancels them; the list is forgotten too, so nothing is deleted late.
 - Mutes: a server mute applies in every voice channel, so the bot lifts it as soon as the guest is in voice outside the channel they were muted in. Discord only lets the bot unmute members who are in voice, so a guest who disconnects is unmuted the next time they join a channel. If the bot restarts in between, it has forgotten the mute, and a moderator has to lift it.

@@ -1,4 +1,4 @@
-"""Features 5, 8 and 9: the guests the host can pick to kick, mute or unmute."""
+"""Features 5, 8, 9 and 11: the guests the host can pick to kick, mute, unmute or make the host."""
 
 from bot.core.domain.errors import NotATempChannel
 from bot.core.ports.driven.channel_repository import ChannelRepository
@@ -51,3 +51,6 @@ class ListGuests(ListGuestsUseCase):
                 # channel, so a moderator's mute is not offered.
                 muted_in = await self._muted_guests.channel_of(member.member_id)
                 return member.server_muted and muted_in == channel_id
+            case GuestAction.TRANSFER:
+                # The same rule as TransferOwnership: a bot cannot use the controls.
+                return not member.is_bot

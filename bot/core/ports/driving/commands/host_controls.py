@@ -1,4 +1,4 @@
-"""Command ports for features 3 to 10: what the host can do with their channel.
+"""Command ports for features 3 to 11: what the host can do with their channel.
 
 Every command here checks that the member who acted (the actor) hosts the
 channel, and raises NotATempChannel or NotTheHost if not.
@@ -117,4 +117,22 @@ class StartCoworkingUseCase(ABC):
         the start and end times, so the bot can also show them in each
         member's own time zone. Raises InvalidCoworkingHours unless the hours
         are a whole number from 1 to 12.
+        """
+
+
+class TransferOwnershipUseCase(ABC):
+    @abstractmethod
+    async def execute(self, request: GuestActionRequest) -> None:
+        """Make a guest in the channel its host. The old host can no longer use the controls.
+
+        If the channel is locked, the new host can rejoin it, and the old host
+        no longer can. A mute the bot put on the new host in this channel is
+        lifted, because a host cannot unmute themselves. The old host may then
+        create a channel of their own.
+
+        Raises CannotTargetHost, GuestNotInChannel, CannotTransferToBot, and
+        GuestHostsAnotherChannel if the guest hosts another channel that
+        still has people in it (one that is empty or gone is closed instead).
+        Raises TryAgainLater if Discord refuses to change the lock; nothing
+        has changed then.
         """

@@ -15,6 +15,7 @@ class VoiceMember:
     member_id: int
     display_name: str
     server_muted: bool
+    is_bot: bool = False
 
 
 @dataclass(frozen=True)
@@ -92,6 +93,13 @@ class VoicePlatform(ABC):
 
         While a channel is locked, only the host can join it; members already
         in it stay. Unlocking restores who can join to what it was before.
+        """
+
+    @abstractmethod
+    async def hand_over_lock(self, *, channel_id: int, old_host_id: int, new_host_id: int) -> None:
+        """Let the new host, and no longer the old one, join the channel while it is locked.
+
+        Does nothing if the channel is not locked.
         """
 
     @abstractmethod

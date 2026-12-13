@@ -1,5 +1,5 @@
-"""The permission overwrites DiscordVoicePlatform sends to Discord: for a new channel, and for
-Lock and Unlock."""
+"""The permission overwrites DiscordVoicePlatform sends to Discord: for a new channel, for
+Lock and Unlock, and for handing a locked channel to a new host."""
 
 import asyncio
 from types import SimpleNamespace
@@ -249,3 +249,45 @@ def test_locking_and_unlocking_keep_the_status_the_bots_alone(locked):
     assert can_set_status(overwrites, BOT)
     assert not can_set_status(overwrites, HOST)
     assert not can_set_status(overwrites, GUEST)
+
+
+# --- Handing a locked channel to a new host -----------------------------------
+
+
+def hand_over(channel: FakeVoiceChannel) -> None:
+    platform = platform_for(channel)
+    asyncio.run(platform.hand_over_lock(channel_id=CHANNEL_ID, old_host_id=HOST_ID, new_host_id=GUEST_ID))
+
+
+@pytest.mark.parametrize("category", [PUBLIC, PRIVATE], ids=["public", "private"])
+def test_the_new_host_and_not_the_old_one_can_join_a_locked_channel(category):
+    channel = new_channel(category)
+    lock(channel, locked=True)
+
+    hand_over(channel)
+    overwrites = channel.edits[-1]
+
+    assert can_connect(overwrites, GUEST)
+    assert not can_connect(overwrites, HOST)
+    assert can_connect(overwrites, BOT)
+
+
+def test_handing_over_an_unlocked_channel_changes_nothing():
+    channel = new_channel(PRIVATE)
+
+    hand_over(channel)
+
+    assert channel.edits == []
+
+
+@pytest.mark.parametrize("category", [PUBLIC, PRIVATE], ids=["public", "private"])
+def test_the_new_host_can_unlock_back_to_how_the_channel_was_created(category):
+    channel = new_channel(category)
+    created_with = copy(channel.overwrites)
+    lock(channel, locked=True)
+    hand_over(channel)
+
+    platform = platform_for(channel)
+    asyncio.run(platform.set_locked(channel_id=CHANNEL_ID, host_id=GUEST_ID, locked=False))
+
+    assert as_pairs(channel.edits[-1]) == as_pairs(created_with)

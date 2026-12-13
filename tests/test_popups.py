@@ -66,6 +66,13 @@ def test_the_start_popup_asks_how_many_hours():
     assert popup.hours.required
 
 
+def test_transfer_ownership_sits_with_the_guest_buttons_before_end_co_working():
+    buttons = [item for item in build(HostControlsView).children if isinstance(item, discord.ui.Button)]
+    last_row = [button.label for button in buttons if button.row == buttons[-1].row]
+
+    assert last_row == ["Kick", "Mute", "Unmute", "Transfer Ownership", "End Co-Working"]
+
+
 def test_start_coworking_is_the_first_button_on_the_panel_alone_on_its_row():
     buttons = [item for item in build(HostControlsView).children if isinstance(item, discord.ui.Button)]
 

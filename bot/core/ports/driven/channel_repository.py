@@ -15,6 +15,13 @@ class ChannelRepository(ABC):
         """Record that the channel ended now. Does nothing if it has already ended or is unknown."""
 
     @abstractmethod
+    async def set_host(self, channel_id: int, host_id: int) -> None:
+        """Make the member the host of the open channel. Does nothing if it has ended or is unknown.
+
+        The member must not host another open channel.
+        """
+
+    @abstractmethod
     async def get_open(self, channel_id: int) -> TempChannel | None:
         """Return the channel if the bot created it and it has not ended, otherwise None."""
 

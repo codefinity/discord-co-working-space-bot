@@ -1,11 +1,11 @@
-"""Discord UI for features 3 to 10: the host's control panel, and the popups and lists it opens.
+"""Discord UI for features 3 to 11: the host's control panel, and the popups and lists it opens.
 
 The panel is posted in the new channel's text chat. Its buttons have fixed
 custom IDs, and the channel they act on is the channel the panel is in.
 """
 
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -37,6 +37,7 @@ from bot.core.ports.driving.commands.host_controls import (
     RenameChannelRequest,
     SetUserLimitRequest,
     StartCoworkingRequest,
+    TransferOwnershipUseCase,
     UnmuteGuestUseCase,
 )
 from bot.core.ports.driving.queries.host_controls import (
@@ -53,16 +54,24 @@ log = logging.getLogger(__name__)
 MAX_LISTED_GUESTS = 25
 
 
-async def post_control_panel(channel: discord.VoiceChannel, host: discord.abc.User) -> None:
-    """Post the control panel in the channel's text chat."""
-    embed = discord.Embed(
+def control_panel_embed(host_mention: str) -> discord.Embed:
+    """The text of the control panel, naming the channel's host."""
+    return discord.Embed(
         title="Channel controls",
-        description=f"{host.mention} hosts this channel. Only they can use these buttons.\n"
+        description=f"{host_mention} hosts this channel. Only they can use these buttons.\n"
         "They click **Start Co-Working** to say how many hours they'll work.",
         colour=discord.Colour.blurple(),
     )
+
+
+async def post_control_panel(channel: discord.VoiceChannel, host: discord.abc.User) -> None:
+    """Post the control panel in the channel's text chat."""
     view = HostControlsView()
-    await channel.send(embed=embed, view=view, allowed_mentions=discord.AllowedMentions.none())
+    await channel.send(
+        embed=control_panel_embed(host.mention),
+        view=view,
+        allowed_mentions=discord.AllowedMentions.none(),
+    )
     # The HostControlsView registered in setup_hook handles clicks on every
     # panel, including panels posted before a restart. Stop this copy so
     # discord.py does not keep a view in memory for every panel ever posted.
@@ -127,6 +136,10 @@ class HostControlsView(discord.ui.View):
     )
     async def unmute(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await _pick_guest(interaction, UNMUTE)
+
+    @discord.ui.button(label="Transfer Ownership", emoji="\N{CROWN}", custom_id="tempvoice:transfer", row=2)
+    async def transfer(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await _pick_guest(interaction, TRANSFER)
 
     @discord.ui.button(
         label="End Co-Working",
@@ -366,10 +379,14 @@ class UserLimitModal(discord.ui.Modal, title="Set the user limit"):
         await report_failure(interaction, error)
 
 
-# --- Features 5, 8 and 9: kick, mute and unmute a guest -----------------------
+# --- Features 5, 8, 9 and 11: kick, mute, unmute and transfer to a guest -----
 
 
-GuestUseCase = KickGuestUseCase | MuteGuestUseCase | UnmuteGuestUseCase
+GuestUseCase = KickGuestUseCase | MuteGuestUseCase | UnmuteGuestUseCase | TransferOwnershipUseCase
+
+# Runs once the use case has succeeded, with the interaction, the control panel
+# the host clicked (if Discord sent it) and the guest's ID.
+FollowUp = Callable[[discord.Interaction, discord.Message | None, int], Awaitable[None]]
 
 
 @dataclass(frozen=True)
@@ -380,6 +397,33 @@ class GuestControl:
     verb: str
     done: str  # {guest} is replaced with a mention of the guest
     use_case: Callable[[UseCases], GuestUseCase]
+    follow_up: FollowUp | None = None
+
+
+async def _announce_new_host(
+    interaction: discord.Interaction, panel: discord.Message | None, new_host_id: int
+) -> None:
+    """Show the new host on the control panel, and tell the channel, pinging the new host.
+
+    A failure is only logged: the new host is already in charge.
+    """
+    new_host = f"<@{new_host_id}>"
+    if panel is not None:
+        try:
+            await panel.edit(embed=control_panel_embed(new_host))
+        except discord.HTTPException:
+            log.warning("Could not show the new host on the control panel %s", panel.id, exc_info=True)
+    channel = interaction.client.get_channel(cast(int, interaction.channel_id))
+    if not isinstance(channel, discord.VoiceChannel):
+        return
+    try:
+        await channel.send(
+            f"{interaction.user.mention} handed this channel over to {new_host}, "
+            "who can now use the controls.",
+            allowed_mentions=discord.AllowedMentions(users=[discord.Object(id=new_host_id)]),
+        )
+    except discord.HTTPException:
+        log.warning("Could not announce the new host in channel %s", channel.id, exc_info=True)
 
 
 KICK = GuestControl(
@@ -400,6 +444,13 @@ UNMUTE = GuestControl(
     done="Unmuted {guest}.",
     use_case=lambda use_cases: use_cases.unmute_guest,
 )
+TRANSFER = GuestControl(
+    action=GuestAction.TRANSFER,
+    verb="make the host",
+    done="{guest} is now the host. Only they can use the controls.",
+    use_case=lambda use_cases: use_cases.transfer_ownership,
+    follow_up=_announce_new_host,
+)
 
 
 async def _pick_guest(interaction: discord.Interaction, control: GuestControl) -> None:
@@ -417,16 +468,21 @@ async def _pick_guest(interaction: discord.Interaction, control: GuestControl) -
         await reply(interaction, f"There's nobody in this channel you can {control.verb}.")
         return
     await interaction.response.send_message(
-        f"Who do you want to {control.verb}?", view=GuestPicker(control, guests), ephemeral=True
+        f"Who do you want to {control.verb}?",
+        view=GuestPicker(control, guests, panel=interaction.message),
+        ephemeral=True,
     )
 
 
 class GuestPicker(discord.ui.View):
-    """A list of guests, shown only to the host, to choose who to kick, mute or unmute."""
+    """A list of guests, shown only to the host, to choose who to kick, mute, unmute or make the host."""
 
-    def __init__(self, control: GuestControl, guests: list[Guest]) -> None:
+    def __init__(
+        self, control: GuestControl, guests: list[Guest], *, panel: discord.Message | None = None
+    ) -> None:
         super().__init__(timeout=120)
         self._control = control
+        self._panel = panel  # the control panel whose button opened this list
         placeholder = f"Choose who to {control.verb}"
         if len(guests) <= MAX_LISTED_GUESTS:
             self._select: discord.ui.Select | discord.ui.UserSelect = discord.ui.Select(
@@ -455,12 +511,16 @@ class GuestPicker(discord.ui.View):
             await self._control.use_case(client_of(interaction).use_cases).execute(request)
         except DomainError as error:
             message = explain(error)
+            succeeded = False
         else:
             message = self._control.done.format(guest=f"<@{guest_id}>")
+            succeeded = True
         await interaction.edit_original_response(
             content=message, view=None, allowed_mentions=discord.AllowedMentions.none()
         )
         self.stop()
+        if succeeded and self._control.follow_up is not None:
+            await self._control.follow_up(interaction, self._panel, guest_id)
 
     async def on_error(
         self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item[Any], /

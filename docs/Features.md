@@ -1,6 +1,6 @@
 # Features of the BOT
 
-This bot is a copy of the temporary room bot (discord-create-new-channel-bot), whose trigger channel is "Create Your Room". Its trigger channel is "Create Your Workspace". It works the same way, except that a new channel is called "🏠<member>'s Co-Working Space" (see 1a), its "End Room" buttons are called "End Co-Working" (see 1h and Host controls), the naming popup asks for the user limit, from 2 to 5, with 2 as the default, instead of a topic (see 1b and 1e), Set limit also allows only 2 to 5 (feature 4), and the host sets the channel's status with a Start Co-Working button (feature 10).
+This bot is a copy of the temporary room bot (discord-create-new-channel-bot), whose trigger channel is "Create Your Room". Its trigger channel is "Create Your Workspace". It works the same way, except that a new channel is called "🏠<member>'s Co-Working Space" (see 1a), its "End Room" buttons are called "End Co-Working" (see 1h and Host controls), the naming popup asks for the user limit, from 2 to 5, with 2 as the default, instead of a topic (see 1b and 1e), Set limit also allows only 2 to 5 (feature 4), the host sets the channel's status with a Start Co-Working button (feature 10), and the host can hand the channel to a guest (feature 11).
 
 ## 1. Create new voice channel
 When a member joins one of the voice channels whose ids are listed in the .env file (the trigger channels, such as "Create Your Workspace"), it should
@@ -20,8 +20,8 @@ h. Next to the "Change name and limit" button (see d), the message has a red "En
 When everyone leaves the voice channel, the channel should automatically get deleted, and the bot should record when it ended.
 If an admin deletes the channel by hand, or the channel empties while the bot is offline, the bot records the end when it notices (see Architecture.md).
 
-## Host controls (features 3 to 10)
-Once the host has named the channel (feature 1e), the bot posts a control panel in its text chat with these buttons: Start Co-Working, Rename, Set limit, Lock, Unlock, Kick, Mute, Unmute and End Co-Working. Everyone in the channel can see the panel, but only the host can use it; anyone else who clicks gets a private refusal.
+## Host controls (features 3 to 11)
+Once the host has named the channel (feature 1e), the bot posts a control panel in its text chat with these buttons: Start Co-Working, Rename, Set limit, Lock, Unlock, Kick, Mute, Unmute, Transfer Ownership and End Co-Working. Everyone in the channel can see the panel, but only the host can use it; anyone else who clicks gets a private refusal.
 End Co-Working works like the button of the same name in feature 1h: it deletes the channel, which disconnects everyone in it, and records its end, with no reply.
 
 ## 3. Rename the channel
@@ -58,7 +58,16 @@ Start Co-Working opens a popup that asks "How many hours do you wish to work?", 
 The status shows one time zone, UTC, because everyone sees the same status, and Discord does not tell a bot anyone's time zone. So the bot also posts a message in the channel's text chat, such as "@Nikhil started co-working for 2 hours at 8:00 PM, until 10:00 PM (in 2 hours)." The times in it are Discord timestamps, which Discord shows in each member's own time zone and format, and the last one counts down by itself. The host is named but not pinged.
 Only the bot can set the status. Each new channel denies the Set Voice Channel Status permission to everyone else, the host included, whatever its category allows. Discord doesn't apply this to members with the Administrator permission.
 
+## 11. Transfer ownership
+The host can hand the channel to a guest
+Transfer Ownership shows the host a list of the other members in the channel, except bots, and makes the one they choose the host. From then on only the new host can use the panel. The old host becomes a guest: they can stay in the channel, and they can create a channel of their own. The bot edits the panel to name the new host, and posts a message in the text chat that pings them.
+- A member can host only one channel at a time, so the bot refuses a guest who hosts another channel that people are still in. If their other channel is empty or gone, the bot closes it and goes ahead.
+- A bot cannot be the host, because it cannot use the panel.
+- If the channel is locked, it stays locked, but it now lets the new host join and no longer the old one, as if the new host had locked it. Members already in the channel stay. If Discord refuses the change for now (it limits how often a channel can be edited), nothing is transferred and the host is told when to try again.
+- If the host muted the new host with the panel, the bot lifts that mute, because the new host cannot unmute themselves. A mute applied by a moderator stays.
+- The name, user limit and status stay as they are. The database records the new host in the channel's row, and does not keep who hosted it before.
+
 ## Open questions
 - When the hours the host gave are up, should the bot do anything, such as remind them or end the channel? For now it does nothing.
-- If the host leaves while guests stay, nobody can control the channel, and the host cannot create a new channel until that one ends. Should control pass to another member, or should a member be able to claim it?
+- If the host leaves without handing the channel over (feature 11) while guests stay, nobody can control the channel, and the host cannot create a new channel until that one ends. Should control pass to another member by itself, or should a member be able to claim it?
 

@@ -134,3 +134,44 @@ def test_a_member_cannot_host_two_open_channels(tmp_path):
             await repository.close()
 
     assert asyncio.run(scenario()) == second
+
+
+def test_set_host_hands_an_open_channel_to_another_member(tmp_path):
+    new_host_id = 3
+
+    async def scenario():
+        repository = await SqliteChannelRepository.open(tmp_path / "bot.db")
+        try:
+            await repository.add(CHANNEL)
+            await repository.set_host(CHANNEL.channel_id, new_host_id)
+            channel = await repository.get_open(CHANNEL.channel_id)
+            old_hosts = await repository.get_open_hosted_by(CHANNEL.host_id)
+            await repository.end(CHANNEL.channel_id)
+            await repository.set_host(CHANNEL.channel_id, CHANNEL.host_id)  # ended: no change
+            return channel, old_hosts
+        finally:
+            await repository.close()
+
+    channel, old_hosts = asyncio.run(scenario())
+
+    assert channel.host_id == new_host_id
+    assert old_hosts is None
+    [(_, _, host_id, _, _, _, _)] = rows(tmp_path / "bot.db")
+    assert host_id == new_host_id
+
+
+def test_set_host_refuses_a_member_who_hosts_another_open_channel(tmp_path):
+    second = TempChannel(channel_id=42, guild_id=1, host_id=3, name="Second", topic=None)
+
+    async def scenario():
+        repository = await SqliteChannelRepository.open(tmp_path / "bot.db")
+        try:
+            await repository.add(CHANNEL)
+            await repository.add(second)
+            with pytest.raises(sqlite3.IntegrityError):
+                await repository.set_host(CHANNEL.channel_id, second.host_id)
+            return await repository.get_open(CHANNEL.channel_id)
+        finally:
+            await repository.close()
+
+    assert asyncio.run(scenario()).host_id == CHANNEL.host_id

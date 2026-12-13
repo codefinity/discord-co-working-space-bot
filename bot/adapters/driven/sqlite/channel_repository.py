@@ -51,6 +51,16 @@ class SqliteChannelRepository(ChannelRepository):
         )
         await self._db.commit()
 
+    async def set_host(self, channel_id: int, host_id: int) -> None:
+        # The partial unique index ix_temp_channels_open_host_id refuses a
+        # member who already hosts another open channel.
+        await self._db.execute(
+            "UPDATE temp_channels SET host_id = ?"
+            " WHERE channel_id = ? AND ended_at IS NULL",
+            (host_id, channel_id),
+        )
+        await self._db.commit()
+
     async def get_open(self, channel_id: int) -> TempChannel | None:
         async with self._db.execute(
             f"SELECT {_CHANNEL_COLUMNS} FROM temp_channels"

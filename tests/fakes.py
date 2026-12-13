@@ -1,5 +1,7 @@
 """Fake driven ports, for testing use cases without Discord or a database."""
 
+from dataclasses import replace
+
 from bot.core.domain.errors import TryAgainLater
 from bot.core.domain.temp_channel import TempChannel
 from bot.core.ports.driven.channel_repository import ChannelRepository
@@ -25,6 +27,7 @@ class FakePlatform(VoicePlatform):
         self.created: dict[int, dict] = {}  # settings each channel was created with
         self.deleted: list[int] = []
         self.server_muted: set[int] = set()
+        self.bots: set[int] = set()  # members who are bots
         self.user_limits_set: list[int] = []  # each user limit set after creation, in order
         self.names: dict[int, str] = {}  # member ID -> display name, if not 'Member <ID>'
         self.after_create = lambda: None  # lets a test act while a channel is created
@@ -72,6 +75,7 @@ class FakePlatform(VoicePlatform):
                     member_id=member_id,
                     display_name=self.names.get(member_id, f"Member {member_id}"),
                     server_muted=member_id in self.server_muted,
+                    is_bot=member_id in self.bots,
                 )
                 for member_id, in_channel in self.voice.items()
                 if in_channel == channel_id
@@ -101,6 +105,13 @@ class FakePlatform(VoicePlatform):
     async def set_locked(self, *, channel_id, host_id, locked):
         self.channels[channel_id]["locked"] = locked
         self.channels[channel_id]["lock_host_id"] = host_id
+
+    async def hand_over_lock(self, *, channel_id, old_host_id, new_host_id):
+        if self.rate_limited:
+            raise TryAgainLater(600.0)
+        settings = self.channels[channel_id]
+        if settings["locked"] and settings.get("lock_host_id") == old_host_id:
+            settings["lock_host_id"] = new_host_id
 
     async def disconnect_member(self, *, guild_id, member_id):
         self.voice.pop(member_id, None)
@@ -133,6 +144,10 @@ class FakeRepository(ChannelRepository):
     async def end(self, channel_id):
         if channel_id in self.channels and channel_id not in self.ended:
             self.ended.append(channel_id)
+
+    async def set_host(self, channel_id, host_id):
+        if channel_id in self.channels and channel_id not in self.ended:
+            self.channels[channel_id] = replace(self.channels[channel_id], host_id=host_id)
 
     async def get_open(self, channel_id):
         if channel_id in self.ended:

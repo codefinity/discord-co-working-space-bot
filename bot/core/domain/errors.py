@@ -48,6 +48,18 @@ class GuestNotInChannel(DomainError):
     """The guest is not, or no longer, in the channel."""
 
 
+class CannotTransferToBot(DomainError):
+    """The host tried to hand the channel to a bot, which cannot use the controls."""
+
+
+class GuestHostsAnotherChannel(DomainError):
+    """The member the host chose already hosts a channel with people in it, and a member hosts one at a time."""
+
+    def __init__(self, channel_id: int) -> None:
+        super().__init__(channel_id)
+        self.channel_id = channel_id
+
+
 class NotMutedByHost(DomainError):
     """The guest was not muted with the host controls, or the bot has restarted since."""
 

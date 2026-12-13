@@ -1,4 +1,4 @@
-"""The queries behind the control panel's popups and lists (features 3 to 9)."""
+"""The queries behind the control panel's popups and lists (features 3 to 11)."""
 
 import asyncio
 import copy
@@ -119,6 +119,15 @@ def test_unmute_leaves_out_a_guest_muted_in_another_channel(platform, repository
 def test_unmute_leaves_out_a_guest_a_moderator_already_unmuted(platform, repository, muted_guests):
     muted_guests.channels[GUEST_ID] = CHANNEL_ID  # Muted with the panel, but no longer muted.
     assert list_guests(platform, repository, muted_guests, GuestAction.UNMUTE) == []
+
+
+def test_transfer_lists_every_guest_but_bots(platform, repository, muted_guests):
+    platform.voice[300] = CHANNEL_ID
+    platform.bots.add(300)  # a music bot, say
+
+    guests = list_guests(platform, repository, muted_guests, GuestAction.TRANSFER)
+
+    assert sorted(ids(guests)) == [GUEST_ID, OTHER_GUEST_ID]
 
 
 @pytest.mark.parametrize("action", list(GuestAction))
