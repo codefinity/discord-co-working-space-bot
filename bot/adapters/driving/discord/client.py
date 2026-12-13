@@ -13,13 +13,19 @@ from bot.adapters.driving.discord.ui.create_channel import (
     post_bug_report_reminder,
     post_naming_prompt,
 )
-from bot.adapters.driving.discord.ui.host_controls import HostControlsView
+from bot.adapters.driving.discord.ui.host_controls import (
+    CoworkingTimerView,
+    HostControlsView,
+    count_down_coworking,
+)
+from bot.adapters.driving.discord.ui.push_to_talk import PushToTalkHelpView, post_push_to_talk_card
 from bot.adapters.driving.discord.rate_limits import refuse_early_only_when_exhausted
 from bot.adapters.driving.discord.ui.messages import creation_failure, creation_refusal
 from bot.adapters.driving.discord.use_cases import UseCases
 from bot.core.domain.errors import DomainError, NotInTriggerChannel, TryAgainLater
 from bot.core.domain.temp_channel import NAMING_TIME_LIMIT
 from bot.core.ports.driving.commands.create_channel import CreateChannelRequest
+from bot.core.ports.driving.commands.host_controls import CoworkingTimes
 from bot.core.ports.driving.commands.housekeeping import ReleaseMuteRequest
 
 log = logging.getLogger(__name__)
@@ -54,6 +60,11 @@ class TempVoiceClient(discord.Client):
         # here until they finish. A restart loses them, and the channels they
         # were for are kept.
         self._countdowns: set[asyncio.Task[None]] = set()
+        # The co-working timer in each channel: the task that redraws it, and
+        # its message, so that starting again replaces it. Kept until the
+        # channel is deleted, even once the time is up. A restart loses them,
+        # and their messages stop being redrawn.
+        self._coworking_timers: dict[int, tuple[asyncio.Task[None], discord.Message]] = {}
 
     # The use cases need a VoicePlatform, which needs this client, so main.py
     # sets them after creating the client instead of passing them in.
@@ -68,10 +79,12 @@ class TempVoiceClient(discord.Client):
         self._use_cases = use_cases
 
     async def setup_hook(self) -> None:
-        # Handle clicks on every control panel and naming prompt, including
-        # those posted before a restart.
+        # Handle clicks on every control panel, naming prompt, push-to-talk
+        # card and co-working timer, including those posted before a restart.
         self.add_view(HostControlsView())
+        self.add_view(CoworkingTimerView())
         self.add_view(NamingPromptView())
+        self.add_view(PushToTalkHelpView())
 
     async def on_ready(self) -> None:
         for channel_id in sorted(self.trigger_channel_ids):
@@ -128,6 +141,7 @@ class TempVoiceClient(discord.Client):
             )
 
     async def on_guild_channel_delete(self, channel: discord.abc.GuildChannel) -> None:
+        self._stop_coworking_timer(channel.id)
         await _log_failure(
             "record a deleted channel", self.use_cases.end_deleted_channel.execute(channel.id)
         )
@@ -166,6 +180,7 @@ class TempVoiceClient(discord.Client):
             if not isinstance(channel, discord.VoiceChannel):
                 raise LookupError(f"Voice channel {channel_id} not found")
             await self._post_bug_report_reminder(channel)
+            await self._post_push_to_talk_card(channel)
             prompt = await post_naming_prompt(channel, member, deadline)
         except (discord.HTTPException, LookupError):
             log.exception(
@@ -195,6 +210,50 @@ class TempVoiceClient(discord.Client):
             await post_bug_report_reminder(channel, report_channel.id)
         except discord.HTTPException:
             log.warning("Could not post the bug report reminder in channel %s", channel.id, exc_info=True)
+
+    async def _post_push_to_talk_card(self, channel: discord.VoiceChannel) -> None:
+        """Tell the channel's members that it uses push-to-talk, with a button for the setup help.
+
+        A failure is only logged, so the naming prompt still follows.
+        """
+        try:
+            await post_push_to_talk_card(channel)
+        except discord.HTTPException:
+            log.warning("Could not post the push-to-talk card in channel %s", channel.id, exc_info=True)
+
+    async def start_coworking_timer(
+        self, channel_id: int, message: discord.Message, times: CoworkingTimes
+    ) -> None:
+        """Redraw the co-working timer in a message until the time is up.
+
+        A channel has one timer. Starting again stops the previous one and
+        deletes its message; adding time restarts the redrawing in the same
+        message, with the new end.
+        """
+        previous = self._stop_coworking_timer(channel_id)
+        task = asyncio.create_task(self._redraw_coworking_timer(message, times))
+        self._coworking_timers[channel_id] = (task, message)
+        if previous is not None and previous.id != message.id:
+            try:
+                await previous.delete()
+            except discord.NotFound:
+                pass
+            except discord.HTTPException:
+                log.warning("Could not delete the previous co-working timer %s", previous.id, exc_info=True)
+
+    async def _redraw_coworking_timer(self, message: discord.Message, times: CoworkingTimes) -> None:
+        # The redrawing starts here, inside the task, so a timer stopped before
+        # its task runs leaves no coroutine unawaited.
+        await _log_failure("redraw a co-working timer", count_down_coworking(message, times))
+
+    def _stop_coworking_timer(self, channel_id: int) -> discord.Message | None:
+        """Stop redrawing a channel's co-working timer, and return its message, if it has one."""
+        timer = self._coworking_timers.pop(channel_id, None)
+        if timer is None:
+            return None
+        task, message = timer
+        task.cancel()
+        return message
 
     def _start_countdown(
         self, channel_id: int, deadline: datetime, prompt: discord.Message | None

@@ -40,8 +40,8 @@ class VoicePlatform(ABC):
         """Create a voice channel in the same category as another channel, and return its ID.
 
         The channel gets the category's permissions, except that only the bot
-        can set its status (set_topic): its members, the host included,
-        cannot.
+        can set its status (set_topic), and its members, the host included,
+        must use push-to-talk to be heard.
 
         Either the channel is created with all its settings, or nothing is left
         behind and an exception is raised. Raises TryAgainLater while Discord

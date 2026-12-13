@@ -35,6 +35,7 @@ Discord only lets a bot open a popup in reply to an interaction, such as a butto
     - `VoicePlatform`: makes changes in Discord: create, rename and delete channels; set the topic (the channel's status); set the guest limit; lock and unlock, and let a new host into a locked channel in place of the old one; move, disconnect, server-mute and unmute members. It also reads a channel's current state: its name, guest limit and members, and which of them are bots or server-muted.
     - `MutedGuests`: remembers which guests the bot has server-muted, and in which channel.
     - `UnnamedChannels`: remembers which new channels are still waiting for their host to name them.
+    - `CoworkingSessions`: remembers when each channel's co-working session started and ends, so the host can add time.
 - `use_cases/`: one folder per use case, split like the driving ports. `host_access.py` holds the host and guest checks that commands and queries share.
   - `commands/`: one for each feature in Features.md, plus `set_name_and_limit`, `close_channel` (the End Co-Working buttons) and `close_unnamed_channel` (feature 1, naming or ending the channel), `reconcile` and `release_mute`.
   - `queries/`: `get_hosted_channel` and `list_guests`.
@@ -46,7 +47,7 @@ Host-only use cases take the ID of the member who acted, load the channel from t
 
 The core uses a light form of CQRS: use cases that change something (commands) are kept apart from use cases that only read (queries). There is no separate read database, no events and no command bus. Discord owns the current state, so a read model would be one more copy to keep in step, and the `UseCases` container given to the Discord client already plays the part of a bus.
 
-- Commands change Discord, the database or the muted guests. They return at most what the caller needs to reply: `CreateChannel` returns the new channel's ID, `SetNameAndLimit` and `RenameChannel` the name they set, and `StartCoworking` the status it set and the session's start and end times (`CoworkingStarted`), which the UI posts in each member's own time zone.
+- Commands change Discord, the database or the muted guests. They return at most what the caller needs to reply: `CreateChannel` returns the new channel's ID, `SetNameAndLimit` and `RenameChannel` the name they set, and `StartCoworking` and `AddCoworkingTime` the status they set and the session's start and end times (`CoworkingTimes`), which the UI shows in each member's own time zone.
 - Queries never change anything. They return read models (frozen dataclasses defined with their port, such as `HostedChannel` and `Guest`), not domain entities.
   - `GetHostedChannel` returns the channel's current name and guest limit, to fill in the Rename and Set limit popups. The Change name and limit and Start Co-Working buttons run it only to refuse anyone but the host before their popups open; the naming popup starts with an empty name and a user limit of 2, and the hours popup starts empty.
   - `ListGuests` returns the guests the host can pick for Kick, Mute, Unmute or Transfer Ownership. For Unmute it applies the same rule as the `UnmuteGuest` command, so the list never offers a guest that a moderator muted. For Transfer Ownership it leaves out bots, which the `TransferOwnership` command refuses.
@@ -55,9 +56,9 @@ The core uses a light form of CQRS: use cases that change something (commands) a
 
 ## Driven Adapters
 
-- Discord adapter (`adapters/driven/discord/`): implements `VoicePlatform` with discord.py. It is kept apart from the event handlers in `adapters/driving/discord/`, even though both use discord.py. A channel it creates gets its category's permission overwrites, except that only the bot may set its status (see Features.md, feature 10).
+- Discord adapter (`adapters/driven/discord/`): implements `VoicePlatform` with discord.py. It is kept apart from the event handlers in `adapters/driving/discord/`, even though both use discord.py. A channel it creates gets its category's permission overwrites, except that only the bot may set its status (see Features.md, feature 10) and everyone else must use push-to-talk (feature 1a).
 - SQLite adapter (`adapters/driven/sqlite/`): implements `ChannelRepository` with aiosqlite, and owns the schema (`dbscript.sql`). It must be replaceable with a Postgres adapter without any change to the core.
-- Memory adapter (`adapters/driven/memory/`): implements `MutedGuests` and `UnnamedChannels` in memory, so a restart forgets muted guests and the channels waiting for a name (see Data Ownership).
+- Memory adapter (`adapters/driven/memory/`): implements `MutedGuests`, `UnnamedChannels` and `CoworkingSessions` in memory, so a restart forgets muted guests, the channels waiting for a name and the co-working sessions (see Data Ownership).
 
 ## Composition Root
 
@@ -76,6 +77,8 @@ Do not copy Discord's current state into the database. A copy goes out of date a
 Muted guests are not stored in the database, by the user's choice. The bot remembers them in memory, through the `MutedGuests` port, so that it can lift each mute later.
 
 Nor are the channels waiting for their host to name them. The bot remembers them in memory, through the `UnnamedChannels` port. A restart forgets them, and those channels are then kept.
+
+Nor are the co-working sessions: when each host started and when they plan to stop. The bot remembers them in memory, through the `CoworkingSessions` port, so that the host can add time. A restart forgets them, and a host who wants to add time then has to start co-working again.
 
 ## Keeping Discord and the Database in Step
 
@@ -98,18 +101,18 @@ bot/
       driving/
         commands/   # create_channel.py, host_controls.py, housekeeping.py
         queries/    # host_controls.py
-      driven/       # ChannelRepository, VoicePlatform, MutedGuests
+      driven/       # ChannelRepository, VoicePlatform, MutedGuests, UnnamedChannels, CoworkingSessions
     use_cases/      # host_access.py and empty_channels.py, shared by use cases
       commands/     # one folder per command
       queries/      # one folder per query
   adapters/
     driving/
       discord/      # event handlers, and the UseCases the client is given
-        ui/         # create_channel.py, host_controls.py, messages.py
+        ui/         # create_channel.py, host_controls.py, push_to_talk.py, countdown.py, messages.py
     driven/
       discord/      # VoicePlatform implementation
       sqlite/       # ChannelRepository implementation, dbscript.sql
-      memory/       # MutedGuests and UnnamedChannels implementations
+      memory/       # MutedGuests, UnnamedChannels and CoworkingSessions implementations
 main.py             # composition root
 ```
 

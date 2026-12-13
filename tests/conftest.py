@@ -1,6 +1,12 @@
 import pytest
 
-from tests.fakes import FakeMutedGuests, FakePlatform, FakeRepository, FakeUnnamedChannels
+from tests.fakes import (
+    FakeCoworkingSessions,
+    FakeMutedGuests,
+    FakePlatform,
+    FakeRepository,
+    FakeUnnamedChannels,
+)
 
 
 @pytest.fixture
@@ -21,3 +27,8 @@ def muted_guests() -> FakeMutedGuests:
 @pytest.fixture
 def unnamed_channels() -> FakeUnnamedChannels:
     return FakeUnnamedChannels()
+
+
+@pytest.fixture
+def coworking_sessions() -> FakeCoworkingSessions:
+    return FakeCoworkingSessions()

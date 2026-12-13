@@ -6,7 +6,7 @@ channel, and raises NotATempChannel or NotTheHost if not.
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 
 @dataclass(frozen=True)
@@ -37,16 +37,27 @@ class StartCoworkingRequest(HostActionRequest):
 
 
 @dataclass(frozen=True)
-class CoworkingStarted:
-    """What StartCoworking did, for the bot to tell the channel."""
-
+class AddCoworkingTimeRequest(HostActionRequest):
     hours: int
+    """0 to 12."""
+    minutes: int
+    """0 to 59. Together with hours, at least 1 minute."""
+
+
+@dataclass(frozen=True)
+class CoworkingTimes:
+    """What StartCoworking or AddCoworkingTime did, for the bot to tell the channel."""
+
     status: str
     """The channel's new status, such as "2 Hours - Started at 14:30 UTC"."""
     started_at: datetime
     """When the host started, in UTC."""
     ends_at: datetime
-    """When the hours the host gave are up, in UTC."""
+    """When the time the host gave is up, in UTC."""
+
+    @property
+    def duration(self) -> timedelta:
+        return self.ends_at - self.started_at
 
 
 class RenameChannelUseCase(ABC):
@@ -109,7 +120,7 @@ class UnmuteGuestUseCase(ABC):
 
 class StartCoworkingUseCase(ABC):
     @abstractmethod
-    async def execute(self, request: StartCoworkingRequest) -> CoworkingStarted:
+    async def execute(self, request: StartCoworkingRequest) -> CoworkingTimes:
         """Show how long the host will work, and since when, as the channel's status.
 
         The status reads like "2 Hours - Started at 14:30 UTC", with the time
@@ -117,6 +128,19 @@ class StartCoworkingUseCase(ABC):
         the start and end times, so the bot can also show them in each
         member's own time zone. Raises InvalidCoworkingHours unless the hours
         are a whole number from 1 to 12.
+        """
+
+
+class AddCoworkingTimeUseCase(ABC):
+    @abstractmethod
+    async def execute(self, request: AddCoworkingTimeRequest) -> CoworkingTimes:
+        """Add time to the host's co-working session, and show the new length in the status.
+
+        The status then shows the whole session, such as "2 Hours 30 Minutes -
+        Started at 14:30 UTC". Once the time is up, the added time counts from
+        now. Returns the status and the start and the new end. Raises
+        InvalidAddedTime unless the time is 1 minute to 12 hours 59 minutes,
+        and NoCoworkingSession if the bot knows of no session in the channel.
         """
 
 

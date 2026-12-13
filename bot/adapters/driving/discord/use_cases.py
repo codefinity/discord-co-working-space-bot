@@ -12,6 +12,7 @@ from bot.core.ports.driving.commands.create_channel import (
     SetNameAndLimitUseCase,
 )
 from bot.core.ports.driving.commands.host_controls import (
+    AddCoworkingTimeUseCase,
     KickGuestUseCase,
     LockChannelUseCase,
     MuteGuestUseCase,
@@ -51,6 +52,7 @@ class UseCases:
     mute_guest: MuteGuestUseCase
     unmute_guest: UnmuteGuestUseCase
     start_coworking: StartCoworkingUseCase
+    add_coworking_time: AddCoworkingTimeUseCase  # the co-working timer's Add time button
     transfer_ownership: TransferOwnershipUseCase
     # Feature 2 and other housekeeping
     close_empty_channel: CloseEmptyChannelUseCase

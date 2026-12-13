@@ -4,13 +4,17 @@ The panel is posted in the new channel's text chat. Its buttons have fixed
 custom IDs, and the channel they act on is the channel the panel is in.
 """
 
+import asyncio
 import logging
+import math
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any, cast
 
 import discord
 
+from bot.adapters.driving.discord.ui.countdown import countdown_bar
 from bot.adapters.driving.discord.ui.messages import (
     client_of,
     explain,
@@ -19,17 +23,25 @@ from bot.adapters.driving.discord.ui.messages import (
     report_failure,
 )
 from bot.adapters.driving.discord.use_cases import UseCases
-from bot.core.domain.errors import DomainError, InvalidCoworkingHours, InvalidUserLimit
+from bot.core.domain.errors import (
+    DomainError,
+    InvalidAddedTime,
+    InvalidCoworkingHours,
+    InvalidUserLimit,
+)
 from bot.core.domain.temp_channel import (
+    ADDED_HOURS_MAX,
     COWORKING_HOURS_MAX,
     COWORKING_HOURS_MIN,
     NAME_MAX_LENGTH,
     ROOM_ICON,
     USER_LIMIT_MAX,
     USER_LIMIT_MIN,
+    duration_text,
 )
 from bot.core.ports.driving.commands.host_controls import (
-    CoworkingStarted,
+    AddCoworkingTimeRequest,
+    CoworkingTimes,
     GuestActionRequest,
     HostActionRequest,
     KickGuestUseCase,
@@ -188,21 +200,71 @@ async def end_channel(interaction: discord.Interaction) -> None:
 # --- Feature 10: start co-working ---------------------------------------------
 
 
-def coworking_announcement(host: discord.abc.User, started: CoworkingStarted) -> str:
-    """Tell the channel when the host started and until when, in each reader's own time.
+def coworking_announcement(host: discord.abc.User, times: CoworkingTimes) -> str:
+    """Tell the channel that the host started co-working, for how long and when, in each reader's own time.
 
     The status can only show one time zone (UTC). Discord shows a timestamp
-    tag in a message in each reader's own time zone and format, and counts
-    down the relative one ("in 2 hours") by itself.
+    tag in a message in each reader's own time zone and format. The end, which
+    the host can move with Add time, is in the timer below (coworking_timer_embed).
     """
-    unit = "hour" if started.hours == 1 else "hours"
-    start = discord.utils.format_dt(started.started_at, "t")
-    end = discord.utils.format_dt(started.ends_at, "t")
-    left = discord.utils.format_dt(started.ends_at, "R")
+    start = discord.utils.format_dt(times.started_at, "t")
     return (
-        f"{host.mention} started co-working for **{started.hours} {unit}** "
-        f"at {start}, until {end} ({left})."
+        f"{host.mention} started co-working for **{duration_text(times.duration).lower()}** at {start}."
     )
+
+
+# How often the co-working timer is redrawn. Its clock shows minutes, and
+# Discord limits how often a bot can edit messages.
+COWORKING_TIMER_STEP = 60  # seconds
+
+
+def coworking_timer_embed(times: CoworkingTimes, now: datetime) -> discord.Embed:
+    """The co-working timer as it looks at a given moment: the end, a bar and the time left in hours and minutes.
+
+    Discord shows the end in each reader's own time, and counts down the
+    relative one ("in 2 hours") by itself.
+    """
+    left = max(times.ends_at - now, timedelta(0))
+    bar, colour = countdown_bar(left / times.duration)
+    end = discord.utils.format_dt(times.ends_at, "t")
+    relative = discord.utils.format_dt(times.ends_at, "R")
+    embed = discord.Embed(title="Co-working timer", description=f"Until {end} ({relative})", colour=colour)
+    embed.add_field(name="Time left", value=f"{bar}  **{_time_left(left)}**", inline=False)
+    return embed
+
+
+def _time_left(left: timedelta) -> str:
+    """The time left in hours and minutes, such as "1 h 45 min", "2 h 0 min" or "0 h 5 min".
+
+    A part of a minute counts as a whole one, so the clock reaches 0 only at
+    the end, when it says "Time's up!".
+    """
+    hours, minutes = divmod(math.ceil(left.total_seconds() / 60), 60)
+    if hours == minutes == 0:
+        return "Time's up!"
+    return f"{hours} h {minutes} min"
+
+
+async def count_down_coworking(message: discord.Message, times: CoworkingTimes) -> None:
+    """Redraw the co-working timer in a message every minute, and once more when the time is up.
+
+    The redraws fall on whole minutes before the end, so the clock shows round
+    numbers. Stops early once the message is deleted, with its channel or
+    because the host started again.
+    """
+    while True:
+        left = (times.ends_at - discord.utils.utcnow()).total_seconds()
+        if left <= 0:
+            return
+        next_redraw = (math.ceil(left / COWORKING_TIMER_STEP) - 1) * COWORKING_TIMER_STEP  # seconds left then
+        await asyncio.sleep(left - next_redraw)
+        try:
+            # Only the embed changes, so the host is not mentioned again.
+            await message.edit(embed=coworking_timer_embed(times, discord.utils.utcnow()))
+        except discord.NotFound:
+            return
+        except (discord.HTTPException, discord.RateLimited):
+            log.warning("Could not redraw the co-working timer in message %s", message.id, exc_info=True)
 
 
 class CoworkingHoursModal(discord.ui.Modal, title="Start co-working"):
@@ -236,24 +298,109 @@ class CoworkingHoursModal(discord.ui.Modal, title="Start co-working"):
             hours=int(text),
         )
         try:
-            started = await client_of(interaction).use_cases.start_coworking.execute(request)
+            times = await client_of(interaction).use_cases.start_coworking.execute(request)
         except DomainError as error:
             await refuse(interaction, error)
             return
 
-        message = f"Started co-working. The channel's status now reads **{started.status}**."
+        message = f"Started co-working. The channel's status now reads **{times.status}**."
         channel = interaction.client.get_channel(request.channel_id)
         try:
             if not isinstance(channel, discord.VoiceChannel):
                 raise LookupError(f"Voice channel {request.channel_id} not found")
+            view = CoworkingTimerView()
             # The host is shown, not pinged.
-            await channel.send(
-                coworking_announcement(interaction.user, started),
+            timer = await channel.send(
+                coworking_announcement(interaction.user, times),
+                embed=coworking_timer_embed(times, discord.utils.utcnow()),
+                view=view,
                 allowed_mentions=discord.AllowedMentions.none(),
             )
+            # The CoworkingTimerView registered in setup_hook handles clicks on
+            # every timer, including timers posted before a restart.
+            view.stop()
+            await client_of(interaction).start_coworking_timer(channel.id, timer, times)
         except (discord.HTTPException, LookupError):
-            log.exception("Could not post the co-working times in channel %s", request.channel_id)
-            message += " I couldn't post the times in the chat, though."
+            log.exception("Could not post the co-working timer in channel %s", request.channel_id)
+            message += " I couldn't post the timer in the chat, though."
+        await reply(interaction, message)
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception, /) -> None:
+        await report_failure(interaction, error)
+
+
+class CoworkingTimerView(discord.ui.View):
+    """The timer's Add time button. Its fixed custom ID acts on the channel the timer is in."""
+
+    def __init__(self) -> None:
+        super().__init__(timeout=None)
+
+    @discord.ui.button(
+        label="Add time",
+        emoji="\N{HEAVY PLUS SIGN}",
+        style=discord.ButtonStyle.primary,
+        custom_id="tempvoice:addtime",
+    )
+    async def add_time(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        # Refuse anyone but the host before the popup opens.
+        if await hosted_channel(interaction) is not None:
+            await interaction.response.send_modal(AddTimeModal())
+
+
+# The choices in the Add time popup. AddCoworkingTime accepts any minute; the
+# popup offers steps of 5 to keep the list short.
+ADDED_MINUTES_STEP = 5
+DEFAULT_ADDED_HOURS = 0
+DEFAULT_ADDED_MINUTES = 30
+
+
+class AddTimeModal(discord.ui.Modal, title="Add co-working time"):
+    """The popup that asks the host how many hours and minutes to add."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.hours = number_select(range(ADDED_HOURS_MAX + 1), chosen=DEFAULT_ADDED_HOURS)
+        self.minutes = number_select(range(0, 60, ADDED_MINUTES_STEP), chosen=DEFAULT_ADDED_MINUTES)
+        self.add_item(discord.ui.Label(text="Hours to add", component=self.hours))
+        self.add_item(
+            discord.ui.Label(
+                text="Minutes to add",
+                description="Both are added together, such as 1 hour and 30 minutes.",
+                component=self.minutes,
+            )
+        )
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        hours, minutes = chosen_number(self.hours), chosen_number(self.minutes)
+        if hours is None or minutes is None:
+            await refuse(interaction, InvalidAddedTime())
+            return
+
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        request = AddCoworkingTimeRequest(
+            channel_id=cast(int, interaction.channel_id),
+            actor_id=interaction.user.id,
+            hours=hours,
+            minutes=minutes,
+        )
+        try:
+            times = await client_of(interaction).use_cases.add_coworking_time.execute(request)
+        except DomainError as error:
+            await refuse(interaction, error)
+            return
+
+        added = duration_text(timedelta(hours=hours, minutes=minutes)).lower()
+        end = discord.utils.format_dt(times.ends_at, "t")
+        message = f"Added **{added}**. Co-working now runs until {end}."
+        timer = interaction.message  # the timer whose button opened this popup
+        try:
+            if timer is None:
+                raise LookupError("The timer message is unknown")
+            await timer.edit(embed=coworking_timer_embed(times, discord.utils.utcnow()))
+            await client_of(interaction).start_coworking_timer(request.channel_id, timer, times)
+        except (discord.HTTPException, LookupError):
+            log.exception("Could not redraw the co-working timer in channel %s", request.channel_id)
+            message += " I couldn't update the timer in the chat, though."
         await reply(interaction, message)
 
     async def on_error(self, interaction: discord.Interaction, error: Exception, /) -> None:
@@ -316,6 +463,17 @@ class RenameModal(discord.ui.Modal, title="Rename your channel"):
 # --- Feature 4: user limit ----------------------------------------------------
 
 
+def number_select(numbers: range, chosen: int) -> discord.ui.Select:
+    """A required choice of whole numbers, with the chosen one selected to start with, if it is one of them."""
+    return discord.ui.Select(
+        options=[
+            discord.SelectOption(label=str(number), value=str(number), default=number == chosen)
+            for number in numbers
+        ],
+        required=True,
+    )
+
+
 def user_limit_select(chosen: int) -> discord.ui.Select:
     """A required choice of USER_LIMIT_MIN to USER_LIMIT_MAX people, for the naming and Set limit popups.
 
@@ -323,17 +481,11 @@ def user_limit_select(chosen: int) -> discord.ui.Select:
     choices, for example because an admin changed the limit in Discord,
     none is, and the host must pick one.
     """
-    return discord.ui.Select(
-        options=[
-            discord.SelectOption(label=str(limit), value=str(limit), default=limit == chosen)
-            for limit in range(USER_LIMIT_MIN, USER_LIMIT_MAX + 1)
-        ],
-        required=True,
-    )
+    return number_select(range(USER_LIMIT_MIN, USER_LIMIT_MAX + 1), chosen)
 
 
-def chosen_user_limit(select: discord.ui.Select) -> int | None:
-    """The limit the host picked, or None if Discord sent something that is not one number.
+def chosen_number(select: discord.ui.Select) -> int | None:
+    """The number the host picked in a number_select, or None if Discord sent something that is not one number.
 
     The select is required, so Discord sends exactly one of its values. The
     use cases check the range themselves.
@@ -357,7 +509,7 @@ class UserLimitModal(discord.ui.Modal, title="Set the user limit"):
         )
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        user_limit = chosen_user_limit(self.user_limit)
+        user_limit = chosen_number(self.user_limit)
         if user_limit is None:
             await refuse(interaction, InvalidUserLimit())
             return

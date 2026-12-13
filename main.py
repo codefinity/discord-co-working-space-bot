@@ -13,12 +13,14 @@ import discord
 from dotenv import load_dotenv
 
 from bot.adapters.driven.discord.voice_platform import DiscordVoicePlatform
+from bot.adapters.driven.memory.coworking_sessions import InMemoryCoworkingSessions
 from bot.adapters.driven.memory.muted_guests import InMemoryMutedGuests
 from bot.adapters.driven.memory.unnamed_channels import InMemoryUnnamedChannels
 from bot.adapters.driven.sqlite.channel_repository import SqliteChannelRepository
 from bot.adapters.driving.discord.client import TempVoiceClient
 from bot.adapters.driving.discord.use_cases import UseCases
 from bot.core.ports.driven.channel_repository import ChannelRepository
+from bot.core.use_cases.commands.add_coworking_time import AddCoworkingTime
 from bot.core.use_cases.commands.close_channel import CloseChannel
 from bot.core.use_cases.commands.close_empty_channel import CloseEmptyChannel
 from bot.core.use_cases.commands.close_unnamed_channel import CloseUnnamedChannel
@@ -106,6 +108,7 @@ def build_use_cases(
     platform = DiscordVoicePlatform(client)
     muted_guests = InMemoryMutedGuests()
     unnamed_channels = InMemoryUnnamedChannels()
+    coworking_sessions = InMemoryCoworkingSessions()
     close_empty_channel = CloseEmptyChannel(platform=platform, repository=repository)
     return UseCases(
         create_channel=CreateChannel(
@@ -125,7 +128,12 @@ def build_use_cases(
         unlock_channel=UnlockChannel(platform=platform, repository=repository),
         mute_guest=MuteGuest(platform=platform, repository=repository, muted_guests=muted_guests),
         unmute_guest=UnmuteGuest(platform=platform, repository=repository, muted_guests=muted_guests),
-        start_coworking=StartCoworking(platform=platform, repository=repository),
+        start_coworking=StartCoworking(
+            platform=platform, repository=repository, sessions=coworking_sessions
+        ),
+        add_coworking_time=AddCoworkingTime(
+            platform=platform, repository=repository, sessions=coworking_sessions
+        ),
         transfer_ownership=TransferOwnership(
             platform=platform, repository=repository, muted_guests=muted_guests
         ),

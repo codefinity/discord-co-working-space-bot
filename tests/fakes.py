@@ -3,8 +3,9 @@
 from dataclasses import replace
 
 from bot.core.domain.errors import TryAgainLater
-from bot.core.domain.temp_channel import TempChannel
+from bot.core.domain.temp_channel import CoworkingSession, TempChannel
 from bot.core.ports.driven.channel_repository import ChannelRepository
+from bot.core.ports.driven.coworking_sessions import CoworkingSessions
 from bot.core.ports.driven.muted_guests import MutedGuests
 from bot.core.ports.driven.unnamed_channels import UnnamedChannels
 from bot.core.ports.driven.voice_platform import VoiceChannelState, VoiceMember, VoicePlatform
@@ -96,6 +97,8 @@ class FakePlatform(VoicePlatform):
         self.channels[channel_id]["name"] = name
 
     async def set_topic(self, channel_id, topic):
+        if self.rate_limited:
+            raise TryAgainLater(retry_after=60)
         self.channels[channel_id]["topic"] = topic
 
     async def set_user_limit(self, channel_id, user_limit):
@@ -189,6 +192,17 @@ class FakeUnnamedChannels(UnnamedChannels):
             return False
         self.channel_ids.remove(channel_id)
         return True
+
+
+class FakeCoworkingSessions(CoworkingSessions):
+    def __init__(self) -> None:
+        self.sessions: dict[int, CoworkingSession] = {}
+
+    async def save(self, channel_id, session):
+        self.sessions[channel_id] = session
+
+    async def get(self, channel_id):
+        return self.sessions.get(channel_id)
 
 
 def open_channel(

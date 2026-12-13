@@ -16,6 +16,18 @@ class InvalidCoworkingHours(DomainError):
     """The hours the host will work are not a whole number from 1 to 12."""
 
 
+class InvalidAddedTime(DomainError):
+    """The time the host wants to add is none, or more than 12 hours and 59 minutes."""
+
+
+class NoCoworkingSession(DomainError):
+    """The host wants to add time, but the bot knows of no co-working session in the channel.
+
+    Either the host has not started co-working, or the bot restarted since:
+    it keeps sessions in memory only.
+    """
+
+
 class InvalidUserLimit(DomainError):
     """The user limit is not one the host can choose (2 to 5)."""
 

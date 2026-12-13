@@ -238,11 +238,16 @@ def _new_channel_overwrites(
 
     discord.py creates channels with no permission overwrites, so a channel in
     a private category would be visible to everyone: the category's are
-    copied. Only the bot may set the channel's status, which shows the hours
-    the host will work (the user's choice), so Set Voice Channel Status is
-    denied to @everyone and to every role and member the category names, and
-    allowed to the bot's own member, whose overwrite beats its roles'.
-    Discord does not apply overwrites to members with Administrator.
+    copied. Two permissions are then denied to @everyone and to every role and
+    member the category names, the host included (the user's choices):
+    - Set Voice Channel Status, so only the bot sets the status, which shows
+      the hours the host will work;
+    - Use Voice Activity, so everyone joins silent and talks only while holding
+      their push-to-talk key.
+    Both are allowed to the bot's own member, whose overwrite beats its roles':
+    the bot sets the status, and Discord refuses an overwrite edit that sets a
+    permission the bot lacks in the channel. Discord does not apply overwrites
+    to members with Administrator.
     """
     source: Overwrites = category.overwrites if category is not None else {}
     # Copies, so the category's own overwrites are never changed.
@@ -252,9 +257,9 @@ def _new_channel_overwrites(
     }
     for target in [guild.default_role, *overwrites]:
         if target.id != guild.me.id:
-            _set_permissions(overwrites, target, set_voice_channel_status=False)
+            _set_permissions(overwrites, target, set_voice_channel_status=False, use_voice_activation=False)
     bot = _target_with_id(overwrites, guild.me.id) or guild.me
-    _set_permissions(overwrites, bot, set_voice_channel_status=True)
+    _set_permissions(overwrites, bot, set_voice_channel_status=True, use_voice_activation=True)
     return overwrites
 
 

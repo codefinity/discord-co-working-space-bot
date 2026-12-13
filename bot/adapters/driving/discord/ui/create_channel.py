@@ -17,8 +17,9 @@ from typing import Any, cast
 
 import discord
 
+from bot.adapters.driving.discord.ui.countdown import countdown_bar
 from bot.adapters.driving.discord.ui.host_controls import (
-    chosen_user_limit,
+    chosen_number,
     end_channel,
     hosted_channel,
     post_control_panel,
@@ -39,7 +40,6 @@ log = logging.getLogger(__name__)
 # How often the countdown is redrawn. Discord limits how often a bot can edit
 # messages, so it cannot be redrawn every second.
 COUNTDOWN_STEP = 5  # seconds
-COUNTDOWN_BAR_LENGTH = 10  # squares
 
 
 async def post_bug_report_reminder(channel: discord.VoiceChannel, bug_report_channel_id: int) -> None:
@@ -100,15 +100,7 @@ async def count_down(prompt: discord.Message, deadline: datetime) -> None:
 def naming_prompt_embed(deadline: datetime, now: datetime) -> discord.Embed:
     """The prompt as it looks at a given moment: a bar and a clock showing the time left."""
     left = max(deadline - now, timedelta(0))
-    share = left / NAMING_TIME_LIMIT  # 1.0 when the time starts, 0.0 when it runs out
-    filled = min(math.ceil(share * COUNTDOWN_BAR_LENGTH), COUNTDOWN_BAR_LENGTH)
-    if share > 0.5:
-        square, colour = "\N{LARGE GREEN SQUARE}", discord.Colour.green()
-    elif share > 0.2:
-        square, colour = "\N{LARGE YELLOW SQUARE}", discord.Colour.gold()
-    else:
-        square, colour = "\N{LARGE RED SQUARE}", discord.Colour.red()
-    bar = square * filled + "\N{BLACK LARGE SQUARE}" * (COUNTDOWN_BAR_LENGTH - filled)
+    bar, colour = countdown_bar(left / NAMING_TIME_LIMIT)
     minutes, seconds = divmod(math.ceil(left.total_seconds()), 60)
 
     embed = discord.Embed(
@@ -183,7 +175,7 @@ class NameAndLimitModal(discord.ui.Modal, title="Name your channel"):
         )
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        user_limit = chosen_user_limit(self.user_limit)
+        user_limit = chosen_number(self.user_limit)
         if user_limit is None:
             await refuse(interaction, InvalidUserLimit())
             return

@@ -13,9 +13,11 @@ from bot.core.domain.errors import (
     DomainError,
     GuestHostsAnotherChannel,
     GuestNotInChannel,
+    InvalidAddedTime,
     InvalidChannelName,
     InvalidCoworkingHours,
     InvalidUserLimit,
+    NoCoworkingSession,
     NotATempChannel,
     NotInTriggerChannel,
     NotMutedByHost,
@@ -23,6 +25,7 @@ from bot.core.domain.errors import (
     TryAgainLater,
 )
 from bot.core.domain.temp_channel import (
+    ADDED_HOURS_MAX,
     COWORKING_HOURS_MAX,
     COWORKING_HOURS_MIN,
     NAME_MAX_LENGTH,
@@ -48,6 +51,13 @@ def explain(error: DomainError) -> str:
         case InvalidCoworkingHours():
             return (
                 f"Enter a whole number of hours from {COWORKING_HOURS_MIN} to {COWORKING_HOURS_MAX}."
+            )
+        case InvalidAddedTime():
+            return f"Add at least 1 minute, and at most {ADDED_HOURS_MAX} hours and 59 minutes."
+        case NoCoworkingSession():
+            return (
+                "I don't know of a co-working session in this channel, maybe because I restarted. "
+                "Click **Start Co-Working** on the control panel to start one."
             )
         case InvalidUserLimit():
             return f"Choose a user limit from {USER_LIMIT_MIN} to {USER_LIMIT_MAX}."
