@@ -206,6 +206,9 @@ class FakePomodoroTimers(PomodoroTimers):
     async def remove(self, member_id):
         self.timers.pop(member_id, None)
 
+    async def list_in_channel(self, channel_id):
+        return [timer for timer in self.timers.values() if timer.channel_id == channel_id]
+
 
 def open_channel(
     platform: FakePlatform,

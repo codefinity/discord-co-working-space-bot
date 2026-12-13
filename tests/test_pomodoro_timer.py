@@ -18,6 +18,8 @@ from bot.adapters.driving.discord.ui.coworking import (
     PomodoroTimerView,
     ShowTimerButton,
     StartCoworkingButton,
+    DELETED_WHILE_AWAY,
+    DELETED_WITH_CHANNEL,
     coworking_offer,
     deleted_embed,
     minutes_label,
@@ -33,6 +35,7 @@ from bot.core.domain.pomodoro import PomodoroTimer
 from bot.core.ports.driving.queries.coworking import GetPomodoroRequest, PomodoroPlan
 from bot.core.use_cases.commands.add_pomodoro_time import AddPomodoroTime
 from bot.core.use_cases.commands.delete_abandoned_pomodoro import DeleteAbandonedPomodoro
+from bot.core.use_cases.commands.delete_channel_pomodoros import DeleteChannelPomodoros
 from bot.core.use_cases.commands.delete_pomodoro import DeletePomodoro
 from bot.core.use_cases.commands.start_pomodoro import StartPomodoro
 from bot.core.use_cases.queries.get_pomodoro import GetPomodoro
@@ -219,11 +222,15 @@ def test_the_timer_has_refresh_add_time_and_delete_buttons():
 
 
 @pytest.mark.parametrize(
-    ("away", "reason"),
-    [(False, "You deleted it."), (True, "You were out of its voice channel for 5 min, so I deleted it.")],
+    ("why", "reason"),
+    [
+        (None, "You deleted it."),
+        (DELETED_WHILE_AWAY, "You were out of its voice channel for 5 min, so I deleted it."),
+        (DELETED_WITH_CHANNEL, "Its voice channel was deleted, so I deleted it too."),
+    ],
 )
-def test_a_deleted_timer_says_why_and_how_to_start_again(away, reason):
-    embed = deleted_embed(away=away)
+def test_a_deleted_timer_says_why_and_how_to_start_again(why, reason):
+    embed = deleted_embed() if why is None else deleted_embed(why)
 
     assert embed.title == "\N{WASTEBASKET} Timer deleted"
     assert embed.description == f"{reason} Click **Start Co-Working** to start a new one."
@@ -712,9 +719,18 @@ def bot_client(timers: FakePomodoroTimers, platform: FakePlatform | None = None,
     client.use_cases = SimpleNamespace(  # type: ignore[assignment]
         get_pomodoro=GetPomodoro(pomodoro_timers=timers),
         delete_abandoned_pomodoro=DeleteAbandonedPomodoro(pomodoro_timers=timers, platform=platform),
+        delete_channel_pomodoros=DeleteChannelPomodoros(pomodoro_timers=timers),
+        end_deleted_channel=SimpleNamespace(execute=_record_end),
     )
     client.get_channel = lambda channel_id: chat if channel_id == CHANNEL_ID else None  # type: ignore[method-assign]
     return client
+
+
+ENDED: list[int] = []
+
+
+async def _record_end(channel_id: int) -> None:
+    ENDED.append(channel_id)
 
 
 def follow(client, monkeypatch, clock, during_first_wait=lambda: None) -> list[float]:
@@ -846,8 +862,30 @@ def test_after_5_minutes_away_the_bot_deletes_the_timer_and_lets_them_start_agai
     assert clock[0] == at(5)
     assert timers.timers == {}
     assert session.cancelled  # no more messages in the channel
-    assert [embed.description for embed in shown.edits] == [deleted_embed(away=True).description]
+    assert [embed.description for embed in shown.edits] == [deleted_embed(DELETED_WHILE_AWAY).description]
     assert [buttons(view) for view in offer.views] == [READY]
+
+
+def test_when_the_channel_is_deleted_the_bot_deletes_its_timers_and_stops_them(timers):
+    timers.timers[MEMBER_ID] = timer()
+    timers.timers[OTHER_MEMBER_ID] = replace(timer(), member_id=OTHER_MEMBER_ID, channel_id=CHANNEL_ID + 1)
+    shown, session, countdown = Interaction(), PendingTask(), PendingTask()
+    offer = OfferMessage(gone=True)  # deleted with the channel's text chat
+    client = bot_client(timers)
+    client._pomodoros[MEMBER_ID] = PendingTask()  # type: ignore[assignment]
+    client._pomodoro_clicks[MEMBER_ID] = shown  # type: ignore[assignment]
+    client._pomodoro_sessions[MEMBER_ID] = session  # type: ignore[assignment]
+    client._absences[MEMBER_ID] = countdown  # type: ignore[assignment]
+    client.track_offer(MEMBER_ID, offer)  # type: ignore[arg-type]
+    ENDED.clear()
+
+    asyncio.run(client.on_guild_channel_delete(SimpleNamespace(id=CHANNEL_ID)))  # type: ignore[arg-type]
+
+    assert ENDED == [CHANNEL_ID]  # still recorded
+    assert list(timers.timers) == [OTHER_MEMBER_ID]  # a timer of another channel stays
+    assert session.cancelled and countdown.cancelled  # no more messages, no 5-minute wait
+    assert [embed.description for embed in shown.edits] == [deleted_embed(DELETED_WITH_CHANNEL).description]
+    assert client._disabled_offers == {}
 
 
 def test_after_5_minutes_the_bot_keeps_the_timer_of_a_member_who_came_back(clock, timers):
@@ -862,7 +900,10 @@ def test_after_5_minutes_the_bot_keeps_the_timer_of_a_member_who_came_back(clock
 
 
 def test_redrawing_a_members_timer_again_stops_the_previous_redrawing():
-    pomodoro = plan()
+    # A timer that runs now, by the real clock, so the redrawing does not end at once.
+    timers = FakePomodoroTimers()
+    asyncio.run(timers.save(replace(timer(), started_at=discord.utils.utcnow())))
+    pomodoro = asyncio.run(GetPomodoro(pomodoro_timers=timers).execute(GetPomodoroRequest(member_id=MEMBER_ID)))
 
     async def scenario():
         client = TempVoiceClient(trigger_channel_ids=frozenset({10}))

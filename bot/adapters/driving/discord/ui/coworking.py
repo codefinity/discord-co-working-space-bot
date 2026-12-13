@@ -87,6 +87,11 @@ PARTY_POPPER = "\N{PARTY POPPER}"
 WASTEBASKET = "\N{WASTEBASKET}"
 AWAY_MINUTES = int(AWAY_TIME_LIMIT / timedelta(minutes=1))
 
+# Why a member's timer was deleted, as the timer then says.
+DELETED_BY_MEMBER = "You deleted it."
+DELETED_WHILE_AWAY = f"You were out of its voice channel for {minutes_label(AWAY_MINUTES)}, so I deleted it."
+DELETED_WITH_CHANNEL = "Its voice channel was deleted, so I deleted it too."
+
 
 # --- The message each member gets when they join ------------------------------
 
@@ -488,13 +493,8 @@ def pomodoro_embed(plan: PomodoroPlan, now: datetime, *, paused: bool = False) -
     return embed
 
 
-def deleted_embed(*, away: bool = False) -> discord.Embed:
-    """What a member's timer shows once it is deleted."""
-    reason = (
-        f"You were out of its voice channel for {minutes_label(AWAY_MINUTES)}, so I deleted it."
-        if away
-        else "You deleted it."
-    )
+def deleted_embed(reason: str = DELETED_BY_MEMBER) -> discord.Embed:
+    """What a member's timer shows once it is deleted, and why: one of the DELETED_ texts."""
     return discord.Embed(
         title=f"{WASTEBASKET} Timer deleted",
         description=f"{reason} Click **Start Co-Working** to start a new one.",

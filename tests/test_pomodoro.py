@@ -1,6 +1,7 @@
 """Feature 10: each member's own pomodoro timer, one at a time, the work added to it, and whom the bot offers it to."""
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -24,6 +25,7 @@ from bot.core.ports.driving.queries.coworking import (
 )
 from bot.core.use_cases.commands.add_pomodoro_time import AddPomodoroTime
 from bot.core.use_cases.commands.delete_abandoned_pomodoro import DeleteAbandonedPomodoro
+from bot.core.use_cases.commands.delete_channel_pomodoros import DeleteChannelPomodoros
 from bot.core.use_cases.commands.delete_pomodoro import DeletePomodoro
 from bot.core.use_cases.commands.start_pomodoro import StartPomodoro
 from bot.core.use_cases.queries.get_pomodoro import GetPomodoro
@@ -294,6 +296,22 @@ def test_deletes_the_timer_of_a_channel_that_is_gone(pomodoro_timers):
 
 def test_deleting_an_absent_members_timer_does_nothing_without_one(pomodoro_timers):
     assert not delete_if_away(pomodoro_timers, FakePlatform())
+
+
+def test_deletes_every_timer_of_a_deleted_channel(pomodoro_timers):
+    start(pomodoro_timers)
+    start(pomodoro_timers, member_id=OTHER_GUEST_ID, committed=1)  # finished by minute 1
+    in_another_channel = replace(pomodoro_timers.timers[GUEST_ID], member_id=HOST_ID, channel_id=CHANNEL_ID + 1)
+    pomodoro_timers.timers[HOST_ID] = in_another_channel
+
+    deleted = asyncio.run(DeleteChannelPomodoros(pomodoro_timers=pomodoro_timers).execute(CHANNEL_ID))
+
+    assert sorted(deleted) == sorted([GUEST_ID, OTHER_GUEST_ID])
+    assert list(pomodoro_timers.timers) == [HOST_ID]  # the timer of another channel stays
+
+
+def test_a_deleted_channel_without_timers_deletes_none(pomodoro_timers):
+    assert asyncio.run(DeleteChannelPomodoros(pomodoro_timers=pomodoro_timers).execute(CHANNEL_ID)) == []
 
 
 # --- Adding time ----------------------------------------------------------------

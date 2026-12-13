@@ -47,7 +47,7 @@ Each member has one timer at a time. Once they've started it, the **Start Co-Wor
 
 The bot also posts a message in the channel's text chat that pings the member when each work period ends and their break starts, when each break ends and work starts again, and when all the work they committed to is done.
 
-A timer belongs to the voice channel it was started in, so a member must be in that channel to start one. If they leave it (disconnect or move to another channel) and don't come back within 5 minutes, the bot deletes their timer. They can then start a new one.
+A timer belongs to the voice channel it was started in, so a member must be in that channel to start one. If they leave it (disconnect or move to another channel) and don't come back within 5 minutes, the bot deletes their timer. When the channel itself is deleted, for example once everyone has left, the bot deletes all its timers at once. Either way, they can then start a new one.
 
 Discord lets a bot update such a private reply for only 15 minutes, so the bot redraws the timer every minute for 14 minutes and then says the bar has stopped. The member clicks **Refresh** on the timer to bring it up to date and keep it moving for another 14 minutes; **Add time** does the same. The times on it stay right and keep counting down even when the bar has stopped.
 

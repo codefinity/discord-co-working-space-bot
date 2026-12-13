@@ -71,6 +71,16 @@ class DeletePomodoroUseCase(ABC):
         """
 
 
+class DeleteChannelPomodorosUseCase(ABC):
+    @abstractmethod
+    async def execute(self, channel_id: int) -> list[int]:
+        """Delete every timer that belongs to the voice channel, and return their members' IDs.
+
+        Call it when the channel is deleted, however that happens (the user's
+        request): nobody can come back to it.
+        """
+
+
 class DeleteAbandonedPomodoroUseCase(ABC):
     @abstractmethod
     async def execute(self, member_id: int) -> bool:

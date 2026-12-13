@@ -23,3 +23,7 @@ class PomodoroTimers(ABC):
     @abstractmethod
     async def remove(self, member_id: int) -> None:
         """Forget the member's timer, if they have one."""
+
+    @abstractmethod
+    async def list_in_channel(self, channel_id: int) -> list[PomodoroTimer]:
+        """Return the timers that belong to the voice channel, running or finished."""

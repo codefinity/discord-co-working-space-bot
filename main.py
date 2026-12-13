@@ -26,6 +26,7 @@ from bot.core.use_cases.commands.close_empty_channel import CloseEmptyChannel
 from bot.core.use_cases.commands.close_unnamed_channel import CloseUnnamedChannel
 from bot.core.use_cases.commands.create_channel import CreateChannel
 from bot.core.use_cases.commands.delete_abandoned_pomodoro import DeleteAbandonedPomodoro
+from bot.core.use_cases.commands.delete_channel_pomodoros import DeleteChannelPomodoros
 from bot.core.use_cases.commands.delete_pomodoro import DeletePomodoro
 from bot.core.use_cases.commands.end_deleted_channel import EndDeletedChannel
 from bot.core.use_cases.commands.kick_guest import KickGuest
@@ -139,6 +140,7 @@ def build_use_cases(
         add_pomodoro_time=AddPomodoroTime(pomodoro_timers=pomodoro_timers),
         delete_pomodoro=DeletePomodoro(pomodoro_timers=pomodoro_timers),
         delete_abandoned_pomodoro=DeleteAbandonedPomodoro(pomodoro_timers=pomodoro_timers, platform=platform),
+        delete_channel_pomodoros=DeleteChannelPomodoros(pomodoro_timers=pomodoro_timers),
         close_empty_channel=close_empty_channel,
         close_unnamed_channel=CloseUnnamedChannel(
             platform=platform, repository=repository, unnamed_channels=unnamed_channels

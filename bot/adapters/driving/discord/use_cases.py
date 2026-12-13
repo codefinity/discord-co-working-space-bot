@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from bot.core.ports.driving.commands.coworking import (
     AddPomodoroTimeUseCase,
     DeleteAbandonedPomodoroUseCase,
+    DeleteChannelPomodorosUseCase,
     DeletePomodoroUseCase,
     StartPomodoroUseCase,
 )
@@ -65,6 +66,7 @@ class UseCases:
     add_pomodoro_time: AddPomodoroTimeUseCase
     delete_pomodoro: DeletePomodoroUseCase
     delete_abandoned_pomodoro: DeleteAbandonedPomodoroUseCase  # when its member has been away 5 minutes
+    delete_channel_pomodoros: DeleteChannelPomodorosUseCase  # when their channel is deleted
     # Feature 2 and other housekeeping
     close_empty_channel: CloseEmptyChannelUseCase
     close_unnamed_channel: CloseUnnamedChannelUseCase

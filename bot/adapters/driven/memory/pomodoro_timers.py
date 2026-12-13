@@ -21,3 +21,6 @@ class InMemoryPomodoroTimers(PomodoroTimers):
 
     async def remove(self, member_id: int) -> None:
         self._timers.pop(member_id, None)
+
+    async def list_in_channel(self, channel_id: int) -> list[PomodoroTimer]:
+        return [timer for timer in self._timers.values() if timer.channel_id == channel_id]

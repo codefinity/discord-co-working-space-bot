@@ -14,6 +14,8 @@ from bot.adapters.driving.discord.ui.create_channel import (
     post_naming_prompt,
 )
 from bot.adapters.driving.discord.ui.coworking import (
+    DELETED_WHILE_AWAY,
+    DELETED_WITH_CHANNEL,
     PomodoroTimerView,
     ShowTimerButton,
     StartCoworkingButton,
@@ -169,8 +171,12 @@ class TempVoiceClient(discord.Client):
             )
 
     async def on_guild_channel_delete(self, channel: discord.abc.GuildChannel) -> None:
+        # Discord sends this for every deleted channel, those the bot deletes included.
         await _log_failure(
             "record a deleted channel", self.use_cases.end_deleted_channel.execute(channel.id)
+        )
+        await _log_failure(
+            "stop the pomodoro timers of a deleted channel", self._stop_channel_pomodoros(channel.id)
         )
 
     async def _create_channel(self, member: discord.Member, trigger: discord.VoiceChannel) -> None:
@@ -336,23 +342,28 @@ class TempVoiceClient(discord.Client):
         await asyncio.sleep(AWAY_TIME_LIMIT.total_seconds())
         # The core checks again that they have not come back.
         if await self.use_cases.delete_abandoned_pomodoro.execute(member_id):
-            await self.pomodoro_deleted(member_id, away=True)
+            await self.pomodoro_deleted(member_id, reason=DELETED_WHILE_AWAY)
 
-    async def pomodoro_deleted(self, member_id: int, *, away: bool = False) -> None:
+    async def _stop_channel_pomodoros(self, channel_id: int) -> None:
+        """Delete the timers of a voice channel that has been deleted (the user's request), and stop all the bot does for them."""
+        for member_id in await self.use_cases.delete_channel_pomodoros.execute(channel_id):
+            await self.pomodoro_deleted(member_id, reason=DELETED_WITH_CHANNEL)
+
+    async def pomodoro_deleted(self, member_id: int, *, reason: str | None = None) -> None:
         """Stop all the bot does for a member's deleted timer, and turn their Start Co-Working buttons back on.
 
-        If it was deleted because they were away, the copy of their timer the
-        bot is redrawing, if any, says so; when they delete it themselves, the
-        copy they clicked already does.
+        Give the reason when the member did not delete it themselves: the copy
+        of their timer the bot is redrawing, if any, then says so. When they
+        delete it, the copy they clicked already does.
         """
         redrawing = self._pomodoros.pop(member_id, None)
         click = self._pomodoro_clicks.pop(member_id, None)
         _cancel(redrawing)
         _cancel(self._pomodoro_sessions.pop(member_id, None))
         _cancel(self._absences.pop(member_id, None))
-        if away and redrawing is not None and click is not None:
+        if reason is not None and redrawing is not None and click is not None:
             try:
-                await click.edit_original_response(content=None, embed=deleted_embed(away=True), view=None)
+                await click.edit_original_response(content=None, embed=deleted_embed(reason), view=None)
             except discord.HTTPException:
                 log.info("Could not show member %s that their timer was deleted", member_id, exc_info=True)
         await self._reenable_offers(member_id)
