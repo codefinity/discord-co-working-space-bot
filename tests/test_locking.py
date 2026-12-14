@@ -99,7 +99,7 @@ def can_set_status(overwrites: Overwrites, who: tuple[int, list[int]]) -> bool:
     return allows(overwrites, who, "set_voice_channel_status")
 
 
-def can_talk_without_push_to_talk(overwrites: Overwrites, who: tuple[int, list[int]]) -> bool:
+def can_use_voice_activity(overwrites: Overwrites, who: tuple[int, list[int]]) -> bool:
     return allows(overwrites, who, "use_voice_activation")
 
 
@@ -162,25 +162,23 @@ def test_a_member_the_category_lets_set_the_status_cannot_in_a_new_channel():
 
 
 @pytest.mark.parametrize("category", [PUBLIC, PRIVATE], ids=["public", "private"])
-def test_everyone_in_a_new_channel_must_use_push_to_talk(category):
+def test_a_new_channel_does_not_require_push_to_talk(category):
+    """Discord's app would switch its members to push-to-talk for every server
+    and channel, and not switch them back when they leave."""
     overwrites = create(category)
 
-    assert not can_talk_without_push_to_talk(overwrites, HOST)
-    assert not can_talk_without_push_to_talk(overwrites, GUEST)
-    assert not can_talk_without_push_to_talk(overwrites, (GUEST_ID, []))
-    assert allows(overwrites, HOST, "speak")
-    assert allows(overwrites, GUEST, "speak")
+    assert can_use_voice_activity(overwrites, HOST)
+    assert can_use_voice_activity(overwrites, GUEST)
+    assert can_use_voice_activity(overwrites, (GUEST_ID, []))
+    assert all(o.use_voice_activation is None for o in overwrites.values())
 
 
-def test_a_member_the_category_lets_use_voice_activity_must_use_push_to_talk_in_a_new_channel():
+def test_a_new_channel_keeps_the_categorys_voice_activity_rule():
     guest = discord.Object(id=GUEST_ID, type=discord.Member)
-    category = {**PRIVATE, guest: discord.PermissionOverwrite(use_voice_activation=True)}
+    category = {**PRIVATE, guest: discord.PermissionOverwrite(use_voice_activation=False)}
 
-    assert not can_talk_without_push_to_talk(create(category), GUEST)
-
-
-def test_the_bot_keeps_voice_activity_so_it_can_still_edit_the_channels_permissions():
-    assert can_talk_without_push_to_talk(create(PRIVATE), BOT)
+    assert not can_use_voice_activity(create(category), GUEST)
+    assert can_use_voice_activity(create(category), HOST)
 
 
 def test_a_new_channel_keeps_the_category_permissions():
@@ -266,7 +264,7 @@ def test_unlocking_keeps_an_overwrite_the_category_gives_the_bot():
 
 
 @pytest.mark.parametrize("locked", [True, False], ids=["locked", "unlocked"])
-def test_locking_and_unlocking_keep_the_status_the_bots_alone_and_push_to_talk(locked):
+def test_locking_and_unlocking_keep_the_status_the_bots_alone(locked):
     channel = new_channel(PRIVATE)
     lock(channel, locked=True)
 
@@ -275,8 +273,8 @@ def test_locking_and_unlocking_keep_the_status_the_bots_alone_and_push_to_talk(l
     assert can_set_status(overwrites, BOT)
     assert not can_set_status(overwrites, HOST)
     assert not can_set_status(overwrites, GUEST)
-    assert not can_talk_without_push_to_talk(overwrites, HOST)
-    assert not can_talk_without_push_to_talk(overwrites, GUEST)
+    assert can_use_voice_activity(overwrites, HOST)
+    assert can_use_voice_activity(overwrites, GUEST)
 
 
 # --- Handing a locked channel to a new host -----------------------------------
@@ -298,7 +296,7 @@ def test_the_new_host_and_not_the_old_one_can_join_a_locked_channel(category):
     assert can_connect(overwrites, GUEST)
     assert not can_connect(overwrites, HOST)
     assert can_connect(overwrites, BOT)
-    assert not can_talk_without_push_to_talk(overwrites, GUEST)
+    assert can_use_voice_activity(overwrites, GUEST)
 
 
 def test_handing_over_an_unlocked_channel_changes_nothing():
